@@ -1,0 +1,45 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Roadmap80Coach.Api", "src\Roadmap80Coach.Api\Roadmap80Coach.Api.csproj", "{A1B5A4CE-1354-4558-8F2A-8A68C50DE001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Roadmap80Coach.Web", "src\Roadmap80Coach.Web\Roadmap80Coach.Web.csproj", "{A1B5A4CE-1354-4558-8F2A-8A68C50DE002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Roadmap80Coach.Domain", "src\Roadmap80Coach.Domain\Roadmap80Coach.Domain.csproj", "{A1B5A4CE-1354-4558-8F2A-8A68C50DE003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Roadmap80Coach.Infrastructure", "src\Roadmap80Coach.Infrastructure\Roadmap80Coach.Infrastructure.csproj", "{A1B5A4CE-1354-4558-8F2A-8A68C50DE004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Roadmap80Coach.Api.Tests", "tests\Roadmap80Coach.Api.Tests\Roadmap80Coach.Api.Tests.csproj", "{A1B5A4CE-1354-4558-8F2A-8A68C50DE005}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B5A4CE-1354-4558-8F2A-8A68C50DE005}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

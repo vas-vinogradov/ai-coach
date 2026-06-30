@@ -81,6 +81,31 @@ public sealed class WeightLoggingWorkflowTests
         Assert.InRange(log.WeightKg, 81.6m, 81.7m);
     }
 
+    [Theory]
+    [InlineData("Weight 96.1")]
+    [InlineData("Log weight 96.1")]
+    public async Task Bare_Weight_With_Weight_Cue_Defaults_To_Kg(string message)
+    {
+        await using var db = BuildDbContext();
+        var workflow = BuildWorkflow(db);
+        var userId = Guid.NewGuid();
+
+        var response = await workflow.ProcessChatMessageAsync(
+            new ChatMessageRequest(userId, message),
+            CancellationToken.None);
+
+        Assert.NotNull(response.Proposal);
+        Assert.Equal("log_weight", response.Proposal!.ToolName);
+
+        var result = await workflow.ConfirmProposalAsync(response.Proposal.ProposalId, userId, CancellationToken.None);
+
+        Assert.True(result.Success);
+        var log = await db.WeightLogs.SingleAsync();
+        Assert.Equal(96.1m, log.EnteredValue);
+        Assert.Equal("kg", log.EnteredUnit);
+        Assert.Equal(96.1m, log.WeightKg);
+    }
+
     private static ChatWorkflowService BuildWorkflow(CoachDbContext db)
     {
         var planner = BuildPlanner();

@@ -5,7 +5,7 @@ namespace Roadmap80Coach.Api.Application.Conversation;
 public sealed class RegexIntentClassifier : IIntentClassifier
 {
     private static readonly Regex LogEntryRegex = new(
-        @"\b(log|logged|ran|run|weighed|weight|record)\b",
+        @"\b(log|logged|ran|run|weighed|weight|record|breakfast|lunch|dinner|snack)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public IntentResult Classify(string message)

@@ -11,6 +11,9 @@ public sealed class LogWeightCommandExtractor : ICommandExtractor
     private static readonly Regex WeightRegex = new(
         @"(?<value>\d{2,3}(?:[\.,]\d{1,2})?)\s*(?<unit>kg|lb|lbs)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex BareWeightRegex = new(
+        @"\b(?:log\s+)?(?:weight|weighed)\s*(?<value>\d{2,3}(?:[\.,]\d{1,2})?)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public string ToolName => ToolNames.LogWeight;
@@ -18,9 +21,16 @@ public sealed class LogWeightCommandExtractor : ICommandExtractor
     public CommandExtraction? TryExtract(string message, DateTimeOffset nowUtc)
     {
         var match = WeightRegex.Match(message);
+        var defaultedUnit = false;
         if (!match.Success)
         {
-            return null;
+            match = BareWeightRegex.Match(message);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            defaultedUnit = true;
         }
 
         var valueText = match.Groups["value"].Value.Replace(',', '.');
@@ -29,7 +39,7 @@ public sealed class LogWeightCommandExtractor : ICommandExtractor
             return null;
         }
 
-        var unit = match.Groups["unit"].Value.ToLowerInvariant();
+        var unit = defaultedUnit ? "kg" : match.Groups["unit"].Value.ToLowerInvariant();
         var canonicalUnit = unit is "lb" or "lbs" ? "lb" : "kg";
         var weightKg = canonicalUnit == "kg"
             ? enteredValue
@@ -212,5 +222,112 @@ public sealed class LogRunCommandExtractor : ICommandExtractor
         }
 
         return int.TryParse(match.Groups["value"].Value, out var value) ? value : null;
+    }
+}
+
+public sealed class LogMealCommandExtractor : ICommandExtractor
+{
+    private static readonly Regex MealStartRegex = new(
+        @"^\s*(?:log\s+)?(?<type>breakfast|lunch|dinner|snack)\b\s*:?\s*(?<details>.*)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex CaloriesRegex = new(
+        @"\b(?<value>\d{2,5})\s*(?:kcal|calories|cals|cal)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ProteinRegex = BuildMacroRegex("protein");
+    private static readonly Regex CarbsRegex = BuildMacroRegex("carbs?");
+    private static readonly Regex FatRegex = BuildMacroRegex("fat");
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public string ToolName => ToolNames.LogMeal;
+
+    public CommandExtraction? TryExtract(string message, DateTimeOffset nowUtc)
+    {
+        var mealMatch = MealStartRegex.Match(message);
+        if (!mealMatch.Success)
+        {
+            return null;
+        }
+
+        var mealType = mealMatch.Groups["type"].Value.ToLowerInvariant();
+        var details = mealMatch.Groups["details"].Value.Trim();
+        if (string.IsNullOrWhiteSpace(details))
+        {
+            return null;
+        }
+
+        var caloriesKcal = TryParseCalories(details);
+        var proteinG = TryParseDecimalMetric(ProteinRegex, details);
+        var carbsG = TryParseDecimalMetric(CarbsRegex, details);
+        var fatG = TryParseDecimalMetric(FatRegex, details);
+        var description = BuildDescription(details);
+
+        var payload = new LogMealPayload
+        {
+            MealAtUtc = nowUtc,
+            MealType = mealType,
+            Description = description,
+            CaloriesKcal = caloriesKcal,
+            ProteinG = proteinG,
+            CarbsG = carbsG,
+            FatG = fatG,
+            Source = "chat",
+            InferredFrom = "rule_based_text",
+            Confidence = 0.85m,
+            Notes = null
+        };
+
+        return new CommandExtraction(
+            ToolName,
+            JsonSerializer.Serialize(payload, JsonOptions),
+            0.85m,
+            "Extracted log meal command.");
+    }
+
+    private static Regex BuildMacroRegex(string macroName)
+    {
+        return new Regex(
+            @$"\b{macroName}\s*(?<value>\d+(?:[\.,]\d+)?)\s*g\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    }
+
+    private static int? TryParseCalories(string details)
+    {
+        var match = CaloriesRegex.Match(details);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        return int.TryParse(match.Groups["value"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+    }
+
+    private static decimal? TryParseDecimalMetric(Regex regex, string details)
+    {
+        var match = regex.Match(details);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var valueText = match.Groups["value"].Value.Replace(',', '.');
+        return decimal.TryParse(valueText, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+    }
+
+    private static string BuildDescription(string details)
+    {
+        var description = CaloriesRegex.Replace(details, string.Empty);
+        description = ProteinRegex.Replace(description, string.Empty);
+        description = CarbsRegex.Replace(description, string.Empty);
+        description = FatRegex.Replace(description, string.Empty);
+        description = Regex.Replace(description, @"\s*,\s*", ", ").Trim(' ', ',', ';', '-');
+        description = Regex.Replace(description, @"\s{2,}", " ").Trim();
+
+        return string.IsNullOrWhiteSpace(description)
+            ? details
+            : description;
     }
 }

@@ -1,4 +1,940 @@
 @page "/"
+@rendermode InteractiveServer
+@using System.Net.Http.Headers
+@using System.Net.Http.Json
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Forms
+@inject IHttpClientFactory HttpClientFactory
 
-<h1>Roadmap80 Coach</h1>
-<p>MVP shell is ready. First slice is implemented in the API: log weight from chat with proposal confirmation.</p>
+<PageTitle>Roadmap80 Coach</PageTitle>
+
+<main class="app-shell">
+    <header class="top-bar">
+        <div>
+            <h1>Roadmap80 Coach</h1>
+            <p>@StatusText</p>
+        </div>
+    </header>
+
+    <nav class="tabs" aria-label="Primary">
+        <button class="tab @(ActiveTab == "chat" ? "active" : null)" type="button" @onclick='() => SelectTabAsync("chat")'>Chat</button>
+        <button class="tab @(ActiveTab == "recent" ? "active" : null)" type="button" @onclick='() => SelectTabAsync("recent")'>Recent</button>
+    </nav>
+
+    @if (ActiveTab == "chat")
+    {
+        <section class="chat-panel" aria-label="Chat">
+            <div class="messages">
+                @foreach (var message in Messages)
+                {
+                    <article class="message @message.Role">
+                        <span>@message.Text</span>
+                    </article>
+                }
+            </div>
+
+            @if (PendingProposals.Count > 0)
+            {
+                <div class="proposal-list" aria-label="Pending proposals">
+                    @foreach (var proposal in PendingProposals)
+                    {
+                        <section class="proposal-card" aria-label="Proposal">
+                            <div>
+                                <span class="label">@proposal.ToolName</span>
+                                <strong>@GetProposalTitle(proposal)</strong>
+                            </div>
+                            <pre>@FormatPayload(proposal.PayloadJson)</pre>
+                            <div class="actions">
+                                <button class="primary" type="button" @onclick="() => ConfirmProposalAsync(proposal)" disabled="@IsBusy">Confirm</button>
+                                <button class="secondary" type="button" @onclick="() => RejectProposalAsync(proposal)" disabled="@IsBusy">Reject</button>
+                            </div>
+                        </section>
+                    }
+                </div>
+            }
+
+            <EditForm Model="this" OnSubmit="SendChatAsync" class="composer">
+                <textarea class="composer-input" @bind="ChatText" @bind:event="oninput" placeholder="Log weight 97.1 kg or log run 5 miles in 55 minutes"></textarea>
+                <button class="send" type="submit" disabled="@(IsBusy || string.IsNullOrWhiteSpace(ChatText))">Send</button>
+            </EditForm>
+        </section>
+
+        <section class="image-panel" aria-label="Image evidence">
+            <div class="section-heading">
+                <h2>Image Evidence</h2>
+                <span>Manual run stub</span>
+            </div>
+
+            <label class="field">
+                <span>Note</span>
+                <InputText class="text-input" @bind-Value="ImageMessage" />
+            </label>
+
+            <label class="field">
+                <span>Images</span>
+                <InputFile class="file-input" OnChange="OnFilesSelected" multiple accept="image/jpeg,image/png,image/webp" />
+            </label>
+
+            @if (SelectedFiles.Count > 0)
+            {
+                <ul class="attachment-list">
+                    @foreach (var file in SelectedFiles)
+                    {
+                        <li>@file.Name <span>@FormatBytes(file.Size)</span></li>
+                    }
+                </ul>
+            }
+
+            <button class="primary full" type="button" @onclick="UploadImageEvidenceAsync" disabled="@(IsBusy || SelectedFiles.Count == 0)">Upload Evidence</button>
+
+            @if (ImageEvidence is not null)
+            {
+                <section class="evidence-card" aria-label="Uploaded evidence">
+                    <div>
+                        <span class="label">@ImageEvidence.SourceType</span>
+                        <strong>@ImageEvidence.RawInputId</strong>
+                    </div>
+                    <ul class="attachment-list">
+                        @foreach (var attachment in ImageEvidence.Attachments)
+                        {
+                            <li>
+                                @attachment.OriginalFileName
+                                <span>@FormatBytes(attachment.SizeBytes)</span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+
+                <div class="manual-grid">
+                    <label class="field">
+                        <span>Distance</span>
+                        <InputNumber class="text-input" @bind-Value="ManualEnteredDistance" />
+                    </label>
+                    <label class="field">
+                        <span>Unit</span>
+                        <InputSelect class="text-input" @bind-Value="ManualEnteredDistanceUnit">
+                            <option value="mi">mi</option>
+                            <option value="km">km</option>
+                            <option value="m">m</option>
+                        </InputSelect>
+                    </label>
+                    <label class="field">
+                        <span>Meters</span>
+                        <InputNumber class="text-input" @bind-Value="ManualDistanceM" />
+                    </label>
+                    <label class="field">
+                        <span>Seconds</span>
+                        <InputNumber class="text-input" @bind-Value="ManualDurationS" />
+                    </label>
+                    <label class="field wide">
+                        <span>Duration</span>
+                        <InputText class="text-input" @bind-Value="ManualEnteredDuration" />
+                    </label>
+                    <label class="field">
+                        <span>Avg HR</span>
+                        <InputNumber class="text-input" @bind-Value="ManualAvgHr" />
+                    </label>
+                    <label class="field">
+                        <span>Max HR</span>
+                        <InputNumber class="text-input" @bind-Value="ManualMaxHr" />
+                    </label>
+                    <label class="field">
+                        <span>RPE</span>
+                        <InputNumber class="text-input" @bind-Value="ManualRpe" />
+                    </label>
+                    <label class="field wide">
+                        <span>Notes</span>
+                        <InputText class="text-input" @bind-Value="ManualNotes" />
+                    </label>
+                </div>
+
+                <button class="primary full" type="button" @onclick="CreateManualRunProposalAsync" disabled="@IsBusy">Create Proposal</button>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="recent-panel" aria-label="Recent entries">
+            <div class="section-heading">
+                <h2>Recent</h2>
+                <button class="secondary compact" type="button" @onclick="LoadRecentEntriesAsync" disabled="@IsBusy">Refresh</button>
+            </div>
+
+            @if (RecentEntries.Count == 0)
+            {
+                <div class="empty-state">No committed entries yet.</div>
+            }
+            else
+            {
+                <div class="recent-list">
+                    @foreach (var entry in RecentEntries)
+                    {
+                        <article class="recent-entry">
+                            <div>
+                                <span class="label">@entry.EntryType</span>
+                                <strong>@entry.Title</strong>
+                                <p>@entry.Subtitle</p>
+                            </div>
+                            <div class="entry-meta">
+                                <span>@FormatOccurredAt(entry.OccurredAt)</span>
+                                <span>@entry.Source</span>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    }
+</main>
+
+@if (!string.IsNullOrWhiteSpace(ErrorText))
+{
+    <div class="toast">@ErrorText</div>
+}
+
+<style>
+    :root {
+        color-scheme: light;
+    }
+
+    body {
+        margin: 0;
+        background: #f7f7f4;
+        color: #1f2933;
+        font-family: "Segoe UI", system-ui, sans-serif;
+    }
+
+    .app-shell {
+        display: grid;
+        gap: 16px;
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 14px;
+    }
+
+    .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 2px;
+    }
+
+    h1, h2, p {
+        margin: 0;
+    }
+
+    h1 {
+        font-size: 1.35rem;
+        font-weight: 700;
+    }
+
+    h2 {
+        font-size: 1rem;
+    }
+
+    p, .section-heading span, .label, .attachment-list span, .entry-meta span {
+        color: #667085;
+        font-size: .86rem;
+    }
+
+    .tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 4px;
+        border-radius: 8px;
+        background: #e8ecef;
+    }
+
+    .tab {
+        background: transparent;
+        color: #334155;
+    }
+
+    .tab.active {
+        background: #ffffff;
+        color: #1f2933;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+    }
+
+    .chat-panel, .image-panel, .recent-panel, .proposal-card, .evidence-card, .recent-entry {
+        background: #ffffff;
+        border: 1px solid #deded8;
+        border-radius: 8px;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+    }
+
+    .chat-panel, .image-panel, .recent-panel {
+        display: grid;
+        gap: 12px;
+        padding: 12px;
+    }
+
+    .messages {
+        display: grid;
+        align-content: end;
+        gap: 8px;
+        min-height: 220px;
+        max-height: 44vh;
+        overflow-y: auto;
+        padding: 4px;
+    }
+
+    .message {
+        width: fit-content;
+        max-width: min(76%, 560px);
+        padding: 10px 12px;
+        border-radius: 8px;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+
+    .message.user {
+        justify-self: end;
+        background: #274c77;
+        color: #ffffff;
+    }
+
+    .message.assistant {
+        justify-self: start;
+        background: #eef2f5;
+        color: #26323f;
+    }
+
+    .proposal-list, .proposal-card, .evidence-card {
+        display: grid;
+        gap: 10px;
+    }
+
+    .proposal-card, .evidence-card {
+        padding: 12px;
+    }
+
+    .proposal-card pre {
+        max-height: 180px;
+        margin: 0;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: #f5f7f8;
+        border-radius: 6px;
+        padding: 10px;
+        font-size: .82rem;
+    }
+
+    .composer {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        align-items: stretch;
+    }
+
+    .composer-input, .text-input {
+        width: 100%;
+        min-width: 0;
+        border: 1px solid #cfd4dc;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #1f2933;
+        font: inherit;
+        box-sizing: border-box;
+    }
+
+    .composer-input {
+        min-height: 46px;
+        max-height: 120px;
+        padding: 10px;
+        resize: vertical;
+    }
+
+    .text-input {
+        height: 40px;
+        padding: 8px;
+    }
+
+    button {
+        min-height: 40px;
+        border: 0;
+        border-radius: 6px;
+        padding: 0 14px;
+        font: inherit;
+        font-weight: 650;
+    }
+
+    button:disabled {
+        opacity: .55;
+    }
+
+    .primary, .send {
+        background: #1f6f5b;
+        color: #ffffff;
+    }
+
+    .secondary {
+        background: #eceee8;
+        color: #26323f;
+    }
+
+    .actions {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+    }
+
+    .section-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .compact {
+        min-height: 34px;
+        padding: 0 12px;
+        font-size: .9rem;
+    }
+
+    .recent-list {
+        display: grid;
+        gap: 8px;
+    }
+
+    .recent-entry {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        padding: 12px;
+    }
+
+    .recent-entry strong, .recent-entry p {
+        overflow-wrap: anywhere;
+    }
+
+    .entry-meta {
+        display: grid;
+        align-content: start;
+        justify-items: end;
+        gap: 4px;
+        white-space: nowrap;
+    }
+
+    .empty-state {
+        min-height: 160px;
+        display: grid;
+        place-items: center;
+        color: #667085;
+        background: #f5f7f8;
+        border-radius: 8px;
+    }
+
+    .field {
+        display: grid;
+        gap: 5px;
+        font-size: .86rem;
+        color: #3d4852;
+    }
+
+    .file-input {
+        width: 100%;
+        min-height: 40px;
+    }
+
+    .attachment-list {
+        display: grid;
+        gap: 6px;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    .attachment-list li {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px;
+        border-radius: 6px;
+        background: #f5f7f8;
+        overflow-wrap: anywhere;
+    }
+
+    .manual-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .wide {
+        grid-column: 1 / -1;
+    }
+
+    .full {
+        width: 100%;
+    }
+
+    .toast {
+        position: fixed;
+        right: 14px;
+        bottom: 14px;
+        max-width: min(420px, calc(100vw - 28px));
+        padding: 12px;
+        border-radius: 8px;
+        background: #7a271a;
+        color: #ffffff;
+        box-shadow: 0 8px 24px rgba(16, 24, 40, .18);
+    }
+
+    @@media (max-width: 640px) {
+        .app-shell {
+            padding: 10px;
+        }
+
+        .composer {
+            grid-template-columns: 1fr;
+        }
+
+        .send {
+            width: 100%;
+        }
+
+        .messages {
+            min-height: 180px;
+            max-height: 38vh;
+        }
+
+        .manual-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .actions {
+            justify-content: stretch;
+        }
+
+        .actions button {
+            flex: 1;
+        }
+
+        .recent-entry {
+            grid-template-columns: 1fr;
+        }
+
+        .entry-meta {
+            justify-items: start;
+        }
+    }
+</style>
+
+@code {
+    private readonly Guid UserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true
+    };
+
+    private List<ChatMessageView> Messages { get; set; } = new();
+
+    private string ChatText { get; set; } = string.Empty;
+    private string ImageMessage { get; set; } = string.Empty;
+    private string ActiveTab { get; set; } = "chat";
+    private bool IsBusy { get; set; }
+    private string StatusText { get; set; } = "Connected to existing API flows";
+    private string? ErrorText { get; set; }
+    private List<ProposalResponse> PendingProposals { get; set; } = new();
+    private ImageRunEvidenceResponse? ImageEvidence { get; set; }
+    private List<RecentEntryResponse> RecentEntries { get; set; } = new();
+    private bool HasLoadedRecent { get; set; }
+    private bool HasLoadedChatHistory { get; set; }
+    private bool HasLoadedPendingProposals { get; set; }
+    private List<IBrowserFile> SelectedFiles { get; set; } = new();
+
+    private decimal ManualEnteredDistance { get; set; } = 5m;
+    private string ManualEnteredDistanceUnit { get; set; } = "mi";
+    private int ManualDistanceM { get; set; } = 8047;
+    private int ManualDurationS { get; set; } = 3300;
+    private string ManualEnteredDuration { get; set; } = "manual from screenshot";
+    private int? ManualAvgHr { get; set; }
+    private int? ManualMaxHr { get; set; }
+    private int? ManualRpe { get; set; } = 4;
+    private string? ManualNotes { get; set; } = "manual stub";
+
+    private HttpClient Api => HttpClientFactory.CreateClient("CoachApi");
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadChatHistoryAsync();
+        await LoadPendingProposalsAsync();
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        ActiveTab = tab;
+        ErrorText = null;
+
+        if (tab == "chat" && !HasLoadedChatHistory)
+        {
+            await LoadChatHistoryAsync();
+        }
+
+        if (tab == "chat" && !HasLoadedPendingProposals)
+        {
+            await LoadPendingProposalsAsync();
+        }
+
+        if (tab == "recent" && !HasLoadedRecent)
+        {
+            await LoadRecentEntriesAsync();
+        }
+    }
+
+    private async Task LoadChatHistoryAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            var history = await Api.GetFromJsonAsync<List<ChatHistoryMessageResponse>>(
+                "/api/chat/messages?limit=100",
+                JsonOptions);
+
+            Messages = history is { Count: > 0 }
+                ? history.Select(x => new ChatMessageView(x.Role, x.Content)).ToList()
+                : new List<ChatMessageView> { new("assistant", "Ready.") };
+
+            HasLoadedChatHistory = true;
+            StatusText = "Chat";
+        });
+    }
+
+    private async Task LoadPendingProposalsAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            var proposals = await Api.GetFromJsonAsync<List<ProposalResponse>>(
+                "/api/command-proposals/pending?limit=20",
+                JsonOptions);
+
+            PendingProposals = proposals ?? new List<ProposalResponse>();
+            HasLoadedPendingProposals = true;
+        });
+    }
+
+    private async Task LoadRecentEntriesAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            var entries = await Api.GetFromJsonAsync<List<RecentEntryResponse>>(
+                "/api/entries/recent?limit=50",
+                JsonOptions);
+
+            RecentEntries = entries ?? new List<RecentEntryResponse>();
+            HasLoadedRecent = true;
+            StatusText = "Recent entries";
+        });
+    }
+
+    private async Task SendChatAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ChatText))
+        {
+            return;
+        }
+
+        var text = ChatText.Trim();
+        ChatText = string.Empty;
+        ErrorText = null;
+        Messages.Add(new ChatMessageView("user", text));
+
+        await RunBusyAsync(async () =>
+        {
+            var response = await Api.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest(UserId, text));
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetErrorAsync(response);
+                return;
+            }
+
+            var chatResponse = await response.Content.ReadFromJsonAsync<ChatMessageResponse>(JsonOptions);
+            if (chatResponse is null)
+            {
+                ErrorText = "Empty API response.";
+                return;
+            }
+
+            Messages.Add(new ChatMessageView("assistant", chatResponse.AssistantMessage));
+            if (chatResponse.Proposal is not null)
+            {
+                AddOrReplacePendingProposal(chatResponse.Proposal);
+            }
+
+            StatusText = chatResponse.Proposal is null ? "No proposal" : "Proposal ready";
+        });
+    }
+
+    private async Task ConfirmProposalAsync(ProposalResponse proposal)
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            var response = await Api.PostAsJsonAsync(
+                $"/api/command-proposals/{proposal.ProposalId}/confirm",
+                new ConfirmProposalRequest(UserId));
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetErrorAsync(response);
+                return;
+            }
+
+            Messages.Add(new ChatMessageView("assistant", $"{proposal.ToolName} committed."));
+            RemovePendingProposal(proposal.ProposalId);
+            StatusText = "Committed";
+
+            if (HasLoadedRecent)
+            {
+                await LoadRecentEntriesAsync();
+            }
+        });
+    }
+
+    private async Task RejectProposalAsync(ProposalResponse proposal)
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            var response = await Api.PostAsJsonAsync(
+                $"/api/command-proposals/{proposal.ProposalId}/reject",
+                new ConfirmProposalRequest(UserId));
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetErrorAsync(response);
+                return;
+            }
+
+            Messages.Add(new ChatMessageView("assistant", $"{proposal.ToolName} dismissed."));
+            RemovePendingProposal(proposal.ProposalId);
+            StatusText = "Dismissed";
+        });
+    }
+
+    private void OnFilesSelected(InputFileChangeEventArgs args)
+    {
+        SelectedFiles = args.GetMultipleFiles(6).ToList();
+        ErrorText = null;
+    }
+
+    private async Task UploadImageEvidenceAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            using var content = new MultipartFormDataContent();
+            content.Add(new StringContent(UserId.ToString()), "userId");
+            content.Add(new StringContent(ImageMessage ?? string.Empty), "message");
+
+            var streams = new List<Stream>();
+            try
+            {
+                foreach (var file in SelectedFiles)
+                {
+                    var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+                    streams.Add(stream);
+                    var fileContent = new StreamContent(stream);
+                    fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(file.ContentType);
+                    content.Add(fileContent, "files", file.Name);
+                }
+
+                var response = await Api.PostAsync("/api/raw-inputs/image-run-evidence", content);
+                if (!response.IsSuccessStatusCode)
+                {
+                    await SetErrorAsync(response);
+                    return;
+                }
+
+                ImageEvidence = await response.Content.ReadFromJsonAsync<ImageRunEvidenceResponse>(JsonOptions);
+                SelectedFiles.Clear();
+                StatusText = "Evidence uploaded";
+            }
+            finally
+            {
+                foreach (var stream in streams)
+                {
+                    await stream.DisposeAsync();
+                }
+            }
+        });
+    }
+
+    private async Task CreateManualRunProposalAsync()
+    {
+        if (ImageEvidence is null)
+        {
+            return;
+        }
+
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            var request = new ManualRunProposalRequest(
+                UserId,
+                ManualDistanceM,
+                ManualDurationS,
+                ManualEnteredDistance,
+                ManualEnteredDistanceUnit,
+                ManualEnteredDuration,
+                null,
+                ManualAvgHr,
+                ManualMaxHr,
+                ManualRpe,
+                ManualNotes);
+
+            var response = await Api.PostAsJsonAsync(
+                $"/api/raw-inputs/{ImageEvidence.RawInputId}/run-proposals/manual-stub",
+                request);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetErrorAsync(response);
+                return;
+            }
+
+            var proposal = await response.Content.ReadFromJsonAsync<ProposalResponse>(JsonOptions);
+            if (proposal is not null)
+            {
+                AddOrReplacePendingProposal(proposal);
+            }
+
+            Messages.Add(new ChatMessageView("assistant", "Manual run proposal ready."));
+            StatusText = "Proposal ready";
+        });
+    }
+
+    private async Task RunBusyAsync(Func<Task> action)
+    {
+        IsBusy = true;
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task SetErrorAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        ErrorText = string.IsNullOrWhiteSpace(body)
+            ? $"Request failed: {(int)response.StatusCode}"
+            : body;
+        StatusText = "Request failed";
+    }
+
+    private void AddOrReplacePendingProposal(ProposalResponse proposal)
+    {
+        PendingProposals.RemoveAll(x => x.ProposalId == proposal.ProposalId);
+        PendingProposals.Insert(0, proposal);
+    }
+
+    private void RemovePendingProposal(Guid proposalId)
+    {
+        PendingProposals.RemoveAll(x => x.ProposalId == proposalId);
+    }
+
+    private string GetProposalTitle(ProposalResponse proposal)
+    {
+        return proposal.ToolName switch
+        {
+            "log_weight" => "Weight log",
+            "log_run" => "Run log",
+            "log_meal" => "Meal log",
+            _ => "Command"
+        };
+    }
+
+    private string FormatPayload(string payloadJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            return JsonSerializer.Serialize(document.RootElement, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return payloadJson;
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        return bytes < 1024
+            ? $"{bytes} B"
+            : $"{bytes / 1024m:0.#} KB";
+    }
+
+    private static string FormatOccurredAt(DateTimeOffset occurredAt)
+    {
+        return occurredAt.ToLocalTime().ToString("MMM d, h:mm tt");
+    }
+
+    private sealed record ChatMessageView(string Role, string Text);
+
+    private sealed record ChatMessageRequest(Guid UserId, string Message);
+
+    private sealed record ConfirmProposalRequest(Guid UserId);
+
+    private sealed record ChatHistoryMessageResponse(
+        Guid Id,
+        string Role,
+        string Content,
+        DateTimeOffset CreatedAtUtc);
+
+    private sealed record ChatMessageResponse(string AssistantMessage, ProposalResponse? Proposal);
+
+    private sealed record ProposalResponse(
+        Guid ProposalId,
+        string ToolName,
+        string PayloadJson,
+        decimal? Confidence,
+        string Status);
+
+    private sealed record RawInputAttachmentResponse(
+        Guid AttachmentId,
+        string AttachmentType,
+        string ContentType,
+        string OriginalFileName,
+        string StorageUri,
+        string StorageProvider,
+        long SizeBytes,
+        string Sha256Hash);
+
+    private sealed record ImageRunEvidenceResponse(
+        Guid RawInputId,
+        Guid UserId,
+        string SourceType,
+        string RawMessage,
+        Guid CorrelationId,
+        IReadOnlyList<RawInputAttachmentResponse> Attachments);
+
+    private sealed record ManualRunProposalRequest(
+        Guid UserId,
+        int DistanceM,
+        int DurationS,
+        decimal EnteredDistance,
+        string EnteredDistanceUnit,
+        string EnteredDuration,
+        DateTimeOffset? StartedAtUtc,
+        int? AvgHr,
+        int? MaxHr,
+        int? Rpe,
+        string? Notes);
+
+    private sealed record RecentEntryResponse(
+        Guid Id,
+        string EntryType,
+        DateTimeOffset OccurredAt,
+        string Title,
+        string Subtitle,
+        string Source);
+}

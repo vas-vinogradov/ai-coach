@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Roadmap80Coach.Api.Application;
 using Roadmap80Coach.Api.Application.Conversation;
+using Roadmap80Coach.Api.Application.Entries;
 using Roadmap80Coach.Api.Application.RawInputs;
 using Roadmap80Coach.Api.Contracts;
 using Roadmap80Coach.Api.Tools;
@@ -19,12 +20,15 @@ builder.Services.AddDbContext<CoachDbContext>(options =>
 builder.Services.AddScoped<IIntentClassifier, RegexIntentClassifier>();
 builder.Services.AddScoped<ICommandExtractor, LogWeightCommandExtractor>();
 builder.Services.AddScoped<ICommandExtractor, LogRunCommandExtractor>();
+builder.Services.AddScoped<ICommandExtractor, LogMealCommandExtractor>();
 builder.Services.AddScoped<IIntentRouter, IntentRouter>();
 builder.Services.AddScoped<IConversationPlanner, RuleBasedConversationPlanner>();
 builder.Services.AddScoped<IDomainTool, LogWeightTool>();
 builder.Services.AddScoped<IDomainTool, LogRunTool>();
+builder.Services.AddScoped<IDomainTool, LogMealTool>();
 builder.Services.AddScoped<IDomainToolRegistry, DomainToolRegistry>();
 builder.Services.AddScoped<ChatWorkflowService>();
+builder.Services.AddScoped<RecentEntriesService>();
 builder.Services.Configure<AttachmentStorageOptions>(
     builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.AddSingleton<IAttachmentStorage, LocalAttachmentStorage>();
@@ -46,6 +50,15 @@ app.MapPost("/api/chat/messages", async (
     return Results.Ok(response);
 });
 
+app.MapGet("/api/chat/messages", async (
+    int? limit,
+    ChatWorkflowService workflow,
+    CancellationToken cancellationToken) =>
+{
+    var messages = await workflow.GetRecentMessagesAsync(limit ?? 100, cancellationToken);
+    return Results.Ok(messages);
+});
+
 app.MapPost("/api/command-proposals/{proposalId:guid}/confirm", async (
     Guid proposalId,
     ConfirmProposalRequest request,
@@ -59,6 +72,39 @@ app.MapPost("/api/command-proposals/{proposalId:guid}/confirm", async (
     }
 
     return Results.Ok(new { message = result.Message });
+});
+
+app.MapPost("/api/command-proposals/{proposalId:guid}/reject", async (
+    Guid proposalId,
+    ConfirmProposalRequest request,
+    ChatWorkflowService workflow,
+    CancellationToken cancellationToken) =>
+{
+    var result = await workflow.RejectProposalAsync(proposalId, request.UserId, cancellationToken);
+    if (!result.Success)
+    {
+        return Results.BadRequest(new { message = result.Message });
+    }
+
+    return Results.Ok(new { message = result.Message });
+});
+
+app.MapGet("/api/command-proposals/pending", async (
+    int? limit,
+    ChatWorkflowService workflow,
+    CancellationToken cancellationToken) =>
+{
+    var proposals = await workflow.GetPendingProposalsAsync(limit ?? 20, cancellationToken);
+    return Results.Ok(proposals);
+});
+
+app.MapGet("/api/entries/recent", async (
+    int? limit,
+    RecentEntriesService service,
+    CancellationToken cancellationToken) =>
+{
+    var entries = await service.GetRecentAsync(limit ?? 50, cancellationToken);
+    return Results.Ok(entries);
 });
 
 app.MapPost("/api/raw-inputs/image-run-evidence", async (

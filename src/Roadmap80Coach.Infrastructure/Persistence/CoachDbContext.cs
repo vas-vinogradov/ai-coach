@@ -15,6 +15,7 @@ public sealed class CoachDbContext : DbContext
     public DbSet<CommandProposal> CommandProposals => Set<CommandProposal>();
     public DbSet<WeightLog> WeightLogs => Set<WeightLog>();
     public DbSet<RunLog> RunLogs => Set<RunLog>();
+    public DbSet<MealLog> MealLogs => Set<MealLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -85,6 +86,21 @@ public sealed class CoachDbContext : DbContext
             entity.Property(x => x.Source).HasMaxLength(32).IsRequired();
             entity.Property(x => x.InferredFrom).HasMaxLength(64).IsRequired();
             entity.Property(x => x.Confidence).HasPrecision(5, 4);
+        });
+
+        modelBuilder.Entity<MealLog>(entity =>
+        {
+            entity.ToTable("meal_logs");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.MealType).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.ProteinG).HasPrecision(7, 2);
+            entity.Property(x => x.CarbsG).HasPrecision(7, 2);
+            entity.Property(x => x.FatG).HasPrecision(7, 2);
+            entity.Property(x => x.Source).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.InferredFrom).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Confidence).HasPrecision(5, 4);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
         });
     }
 }

@@ -78,18 +78,91 @@ public sealed class ChatWorkflowService
             break;
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
-
         var assistantMessage = proposalResponse is null
             ? "I could not detect a supported action from that message yet."
             : proposalResponse.ToolName switch
             {
                 "log_weight" => "I parsed a weight log. Confirm to commit it.",
                 "log_run" => "I parsed a run log. Confirm to commit it.",
+                "log_meal" => "I parsed a meal log. Confirm to commit it.",
                 _ => "I parsed an action. Confirm to commit it."
             };
 
+        _db.ChatMessages.Add(new ChatMessage
+        {
+            Id = Guid.NewGuid(),
+            UserId = request.UserId,
+            Role = "assistant",
+            Content = assistantMessage,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+
         return new ChatMessageResponse(assistantMessage, proposalResponse);
+    }
+
+    public async Task<IReadOnlyList<ChatHistoryMessageResponse>> GetRecentMessagesAsync(int limit, CancellationToken cancellationToken)
+    {
+        var normalizedLimit = Math.Clamp(limit, 1, 500);
+
+        var messages = await _db.ChatMessages
+            .AsNoTracking()
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .ThenByDescending(x => x.Id)
+            .Take(normalizedLimit)
+            .OrderBy(x => x.CreatedAtUtc)
+            .ThenBy(x => x.Id)
+            .Select(x => new ChatHistoryMessageResponse(
+                x.Id,
+                x.Role,
+                x.Content,
+                x.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return messages;
+    }
+
+    public async Task<IReadOnlyList<ProposalResponse>> GetPendingProposalsAsync(int limit, CancellationToken cancellationToken)
+    {
+        var normalizedLimit = Math.Clamp(limit, 1, 100);
+
+        return await _db.CommandProposals
+            .AsNoTracking()
+            .Where(x => x.Status == CommandProposalStatus.Proposed)
+            .OrderByDescending(x => x.ProposedAtUtc)
+            .ThenByDescending(x => x.Id)
+            .Take(normalizedLimit)
+            .Select(x => new ProposalResponse(
+                x.Id,
+                x.ToolName,
+                x.PayloadJson,
+                x.Confidence,
+                x.Status.ToString()))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<(bool Success, string Message)> RejectProposalAsync(Guid proposalId, Guid userId, CancellationToken cancellationToken)
+    {
+        var proposal = await _db.CommandProposals.SingleOrDefaultAsync(
+            x => x.Id == proposalId && x.UserId == userId,
+            cancellationToken);
+
+        if (proposal is null)
+        {
+            return (false, "Proposal not found.");
+        }
+
+        if (proposal.Status != CommandProposalStatus.Proposed)
+        {
+            return (false, "Proposal is not in proposed state.");
+        }
+
+        proposal.Status = CommandProposalStatus.Rejected;
+        proposal.DecidedAtUtc = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return (true, "Proposal rejected.");
     }
 
     public async Task<(bool Success, string Message)> ConfirmProposalAsync(Guid proposalId, Guid userId, CancellationToken cancellationToken)

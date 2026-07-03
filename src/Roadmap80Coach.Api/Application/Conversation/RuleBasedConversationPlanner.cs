@@ -31,7 +31,8 @@ public sealed class RuleBasedConversationPlanner : IConversationPlanner
                 extraction.ToolName,
                 extraction.PayloadJson,
                 extraction.Confidence,
-                extraction.Explanation));
+                extraction.Explanation,
+                "rule_based"));
 
             break;
         }

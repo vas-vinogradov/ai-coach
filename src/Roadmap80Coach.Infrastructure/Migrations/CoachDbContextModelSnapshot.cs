@@ -22,6 +22,100 @@ namespace Roadmap80Coach.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.CaptureLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("confidence");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("details");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("entry_type");
+
+                    b.Property<string>("InferredFrom")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("inferred_from");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at_utc");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("real_user")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_capture_logs");
+
+                    b.ToTable("capture_logs", (string)null);
+                });
+
             modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ChatMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -62,6 +156,10 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("CanonicalProposalJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("canonical_proposal_json");
+
                     b.Property<decimal?>("Confidence")
                         .HasColumnType("numeric")
                         .HasColumnName("confidence");
@@ -74,6 +172,14 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("payload_json");
+
+                    b.Property<string>("PlannerSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("rule_based")
+                        .HasColumnName("planner_source");
 
                     b.Property<DateTimeOffset>("ProposedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -106,6 +212,154 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                     b.ToTable("command_proposals", (string)null);
                 });
 
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.DraftProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("capability");
+
+                    b.Property<Guid?>("CommandProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("command_proposal_id");
+
+                    b.Property<string>("CompletionDiagnosticsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("completion_diagnostics_json");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int>("IterationCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("iteration_count");
+
+                    b.Property<string>("Narrative")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("narrative");
+
+                    b.Property<Guid?>("RawInputId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("raw_input_id");
+
+                    b.Property<string>("ReasoningTraceJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reasoning_trace_json");
+
+                    b.Property<string>("ResolvedContextJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("resolved_context_json");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StructuredFieldsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("structured_fields_json");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("target");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("ValidationResultJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("validation_result_json");
+
+                    b.HasKey("Id")
+                        .HasName("pk_draft_proposals");
+
+                    b.HasIndex("CommandProposalId")
+                        .HasDatabaseName("ix_draft_proposals_command_proposal_id");
+
+                    b.HasIndex("RawInputId")
+                        .HasDatabaseName("ix_draft_proposals_raw_input_id");
+
+                    b.ToTable("draft_proposals", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.FrictionLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Area")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("area");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("medium")
+                        .HasColumnName("severity");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("open")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("type");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_friction_logs");
+
+                    b.ToTable("friction_logs", (string)null);
+                });
+
             modelBuilder.Entity("Roadmap80Coach.Domain.Entities.MealLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -130,6 +384,10 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -163,6 +421,14 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("notes");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("real_user")
+                        .HasColumnName("origin");
+
                     b.Property<decimal?>("ProteinG")
                         .HasPrecision(7, 2)
                         .HasColumnType("numeric(7,2)")
@@ -173,6 +439,18 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -198,6 +476,14 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("real_user")
+                        .HasColumnName("origin");
 
                     b.Property<string>("RawMessage")
                         .IsRequired()
@@ -293,6 +579,187 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                     b.ToTable("raw_input_attachments", (string)null);
                 });
 
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ReasoningSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AiFailureCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("ai_failure_count");
+
+                    b.Property<long?>("AiLatencyMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ai_latency_ms");
+
+                    b.Property<int>("ClarificationCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("clarification_count");
+
+                    b.Property<Guid?>("CommandProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("command_proposal_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<long?>("ContextResolutionLatencyMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("context_resolution_latency_ms");
+
+                    b.Property<string>("DiagnosticsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("diagnostics_json");
+
+                    b.Property<string>("EvidenceSummary")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("evidence_summary");
+
+                    b.Property<string>("ProposalDecision")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("proposal_decision");
+
+                    b.Property<Guid?>("RawInputId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("raw_input_id");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<long?>("TotalDurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_duration_ms");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("ValidationFailureCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("validation_failure_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reasoning_sessions");
+
+                    b.HasIndex("CommandProposalId")
+                        .HasDatabaseName("ix_reasoning_sessions_command_proposal_id");
+
+                    b.HasIndex("RawInputId")
+                        .HasDatabaseName("ix_reasoning_sessions_raw_input_id");
+
+                    b.ToTable("reasoning_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ReasoningTraceEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("ai_model");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("capability");
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("DiagnosticsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("diagnostics_json");
+
+                    b.Property<long?>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
+                    b.Property<string>("InputSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("input_summary");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<long?>("LatencyMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<string>("OutputSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("output_summary");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<Guid>("ReasoningSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reasoning_session_id");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("TimestampUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("timestamp_utc");
+
+                    b.Property<int?>("TotalTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_tokens");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reasoning_trace_events");
+
+                    b.HasIndex("ReasoningSessionId", "Sequence")
+                        .HasDatabaseName("ix_reasoning_trace_events_reasoning_session_id_sequence");
+
+                    b.ToTable("reasoning_trace_events", (string)null);
+                });
+
             modelBuilder.Entity("Roadmap80Coach.Domain.Entities.RunLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -312,6 +779,10 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
 
                     b.Property<int>("DistanceM")
                         .HasColumnType("integer")
@@ -353,6 +824,14 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("notes");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("real_user")
+                        .HasColumnName("origin");
+
                     b.Property<int?>("Rpe")
                         .HasColumnType("integer")
                         .HasColumnName("rpe");
@@ -367,6 +846,18 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at_utc");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
@@ -375,6 +866,207 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasName("pk_run_logs");
 
                     b.ToTable("run_logs", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ToolInvocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("actor");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("capability");
+
+                    b.Property<Guid?>("CommandProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("command_proposal_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<string>("DiagnosticsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("diagnostics_json");
+
+                    b.Property<Guid?>("DraftProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("draft_proposal_id");
+
+                    b.Property<long?>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
+                    b.Property<string>("InputJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("input_json");
+
+                    b.Property<string>("InputSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("input_summary");
+
+                    b.Property<Guid?>("RawInputId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("raw_input_id");
+
+                    b.Property<Guid?>("ReasoningSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reasoning_session_id");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("ToolName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tool_name");
+
+                    b.Property<string>("ToolVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tool_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tool_invocations");
+
+                    b.HasIndex("CommandProposalId")
+                        .HasDatabaseName("ix_tool_invocations_command_proposal_id");
+
+                    b.HasIndex("DraftProposalId")
+                        .HasDatabaseName("ix_tool_invocations_draft_proposal_id");
+
+                    b.HasIndex("RawInputId")
+                        .HasDatabaseName("ix_tool_invocations_raw_input_id");
+
+                    b.HasIndex("StartedAtUtc")
+                        .HasDatabaseName("ix_tool_invocations_started_at_utc");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_tool_invocations_status");
+
+                    b.HasIndex("ToolName")
+                        .HasDatabaseName("ix_tool_invocations_tool_name");
+
+                    b.HasIndex("ReasoningSessionId", "Sequence")
+                        .HasDatabaseName("ix_tool_invocations_reasoning_session_id_sequence");
+
+                    b.ToTable("tool_invocations", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ToolResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_object_id");
+
+                    b.Property<string>("CreatedObjectType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_object_type");
+
+                    b.Property<string>("DiagnosticsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("diagnostics_json");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
+                    b.Property<string>("ObservationsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("observations_json");
+
+                    b.Property<string>("OutputJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("output_json");
+
+                    b.Property<string>("OutputSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("output_summary");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("boolean")
+                        .HasColumnName("success");
+
+                    b.Property<Guid>("ToolInvocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tool_invocation_id");
+
+                    b.Property<Guid?>("UpdatedObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_object_id");
+
+                    b.Property<string>("UpdatedObjectType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("updated_object_type");
+
+                    b.Property<string>("ValidationErrorsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("validation_errors_json");
+
+                    b.Property<string>("WarningsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("warnings_json");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tool_results");
+
+                    b.HasIndex("ToolInvocationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tool_results_tool_invocation_id");
+
+                    b.ToTable("tool_results", (string)null);
                 });
 
             modelBuilder.Entity("Roadmap80Coach.Domain.Entities.WeightLog", b =>
@@ -387,6 +1079,10 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
 
                     b.Property<string>("EnteredUnit")
                         .IsRequired()
@@ -403,11 +1099,31 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("measured_at_utc");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("real_user")
+                        .HasColumnName("origin");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -433,6 +1149,21 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .HasConstraintName("fk_command_proposals_raw_inputs_raw_input_id");
                 });
 
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.DraftProposal", b =>
+                {
+                    b.HasOne("Roadmap80Coach.Domain.Entities.CommandProposal", null)
+                        .WithMany()
+                        .HasForeignKey("CommandProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_draft_proposals_command_proposals_command_proposal_id");
+
+                    b.HasOne("Roadmap80Coach.Domain.Entities.RawInput", null)
+                        .WithMany()
+                        .HasForeignKey("RawInputId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_draft_proposals_raw_inputs_raw_input_id");
+                });
+
             modelBuilder.Entity("Roadmap80Coach.Domain.Entities.RawInputAttachment", b =>
                 {
                     b.HasOne("Roadmap80Coach.Domain.Entities.RawInput", null)
@@ -441,6 +1172,68 @@ namespace Roadmap80Coach.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_raw_input_attachments_raw_inputs_raw_input_id");
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ReasoningSession", b =>
+                {
+                    b.HasOne("Roadmap80Coach.Domain.Entities.CommandProposal", null)
+                        .WithMany()
+                        .HasForeignKey("CommandProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reasoning_sessions_command_proposals_command_proposal_id");
+
+                    b.HasOne("Roadmap80Coach.Domain.Entities.RawInput", null)
+                        .WithMany()
+                        .HasForeignKey("RawInputId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reasoning_sessions_raw_inputs_raw_input_id");
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ReasoningTraceEvent", b =>
+                {
+                    b.HasOne("Roadmap80Coach.Domain.Entities.ReasoningSession", null)
+                        .WithMany()
+                        .HasForeignKey("ReasoningSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reasoning_trace_events_reasoning_sessions_reasoning_session");
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ToolInvocation", b =>
+                {
+                    b.HasOne("Roadmap80Coach.Domain.Entities.CommandProposal", null)
+                        .WithMany()
+                        .HasForeignKey("CommandProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tool_invocations_command_proposals_command_proposal_id");
+
+                    b.HasOne("Roadmap80Coach.Domain.Entities.DraftProposal", null)
+                        .WithMany()
+                        .HasForeignKey("DraftProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tool_invocations_draft_proposals_draft_proposal_id");
+
+                    b.HasOne("Roadmap80Coach.Domain.Entities.RawInput", null)
+                        .WithMany()
+                        .HasForeignKey("RawInputId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tool_invocations_raw_inputs_raw_input_id");
+
+                    b.HasOne("Roadmap80Coach.Domain.Entities.ReasoningSession", null)
+                        .WithMany()
+                        .HasForeignKey("ReasoningSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tool_invocations_reasoning_sessions_reasoning_session_id");
+                });
+
+            modelBuilder.Entity("Roadmap80Coach.Domain.Entities.ToolResult", b =>
+                {
+                    b.HasOne("Roadmap80Coach.Domain.Entities.ToolInvocation", null)
+                        .WithMany()
+                        .HasForeignKey("ToolInvocationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tool_results_tool_invocations_tool_invocation_id");
                 });
 #pragma warning restore 612, 618
         }

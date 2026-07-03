@@ -1,0 +1,56 @@
+namespace Roadmap80Coach.Api.Contracts;
+
+public sealed record ReasoningSessionSummaryResponse(
+    Guid Id,
+    Guid UserId,
+    Guid? RawInputId,
+    Guid? CommandProposalId,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    string Status,
+    string EvidenceSummary,
+    long? TotalDurationMs,
+    long? AiLatencyMs,
+    long? ContextResolutionLatencyMs,
+    int ClarificationCount,
+    string? ProposalDecision,
+    int AiFailureCount,
+    int ValidationFailureCount);
+
+public sealed record ReasoningSessionResponse(
+    Guid Id,
+    Guid UserId,
+    Guid? RawInputId,
+    Guid? CommandProposalId,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    string Status,
+    string EvidenceSummary,
+    long? TotalDurationMs,
+    long? AiLatencyMs,
+    long? ContextResolutionLatencyMs,
+    int ClarificationCount,
+    string? ProposalDecision,
+    int AiFailureCount,
+    int ValidationFailureCount,
+    string? DiagnosticsJson,
+    IReadOnlyList<ReasoningTraceEventResponse> Events);
+
+public sealed record ReasoningTraceEventResponse(
+    Guid Id,
+    int Sequence,
+    DateTimeOffset TimestampUtc,
+    string Stage,
+    string Capability,
+    long? DurationMs,
+    string InputSummary,
+    string OutputSummary,
+    string Status,
+    string? DiagnosticsJson,
+    string? AiModel,
+    int? InputTokens,
+    int? OutputTokens,
+    int? TotalTokens,
+    long? LatencyMs,
+    decimal? Confidence,
+    string? Error);

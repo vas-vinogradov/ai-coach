@@ -136,6 +136,7 @@ public sealed class ImageRunEvidenceService
     public async Task<(bool Success, string? Error, ImageRunEvidenceResponse? Response)> CreateImageEvidenceAsync(
         Guid userId,
         string? message,
+        string? origin,
         IReadOnlyList<RawInputAttachmentUpload> uploads,
         CancellationToken cancellationToken)
     {
@@ -164,6 +165,7 @@ public sealed class ImageRunEvidenceService
             UserId = userId,
             SourceType = "image_evidence",
             RawMessage = message ?? string.Empty,
+            Origin = DataOrigins.Normalize(origin),
             ReceivedAtUtc = now,
             CorrelationId = Guid.NewGuid(),
             CreatedAtUtc = now
@@ -291,8 +293,12 @@ public sealed class ImageRunEvidenceService
             proposal.Id,
             proposal.ToolName,
             proposal.PayloadJson,
+            proposal.CanonicalProposalJson,
             proposal.Confidence,
-            proposal.Status.ToString()));
+            proposal.PlannerSource,
+            proposal.Status.ToString(),
+            proposal.ProposedAtUtc,
+            proposal.RawInputId));
     }
 
     private static bool IsAllowedImage(RawInputAttachmentUpload upload)

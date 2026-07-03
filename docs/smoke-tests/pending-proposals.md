@@ -1,7 +1,5 @@
 # Pending Proposals Smoke Test
 
-Date: 2026-06-29
-
 Scope: Persistent display of uncommitted command proposals.
 
 Out of scope:
@@ -9,44 +7,36 @@ Out of scope:
 - analytics
 - memory
 - streaming
-- multi-user behavior
+- dashboards or summaries
 
 ## Environment
 
-- API base URL: `http://localhost:5016`
-- Web base URL: `http://localhost:5017`
-- Web API configuration: `CoachApi__BaseUrl=http://localhost:5016`
+- API base URL: `http://localhost:5000`
+- Web base URL: `http://localhost:5001`
+- PostgreSQL: local Docker Compose
 
 ## Smoke Steps
 
-1. Start API on `http://localhost:5016`.
-2. Start Web on `http://localhost:5017` with `CoachApi__BaseUrl=http://localhost:5016`.
-3. Open the Web app.
-4. Send `Log weight 96.1`.
-5. Verify a `Weight log` proposal card appears.
-6. Reload the Web app.
-7. Verify the pending proposal card still appears.
-8. Confirm the proposal.
+1. Start the local development environment.
+2. Open `http://localhost:5001`.
+3. Send `Log weight 96.1 kg`.
+4. Verify a `Weight log` proposal card appears.
+5. Reload the Web app.
+6. Verify the pending proposal card still appears.
+7. Confirm the proposal.
+8. Verify the card is removed from pending proposals.
 9. Reload the Web app.
 10. Verify the confirmed proposal no longer appears.
-11. Repeat with a new proposal and reject it.
-12. Reload the Web app and verify the rejected proposal no longer appears.
+11. Send another proposal, such as `Log run 5 miles in 55 minutes`.
+12. Reload the Web app.
+13. Verify the pending proposal card still appears.
+14. Reject the proposal.
+15. Reload the Web app.
+16. Verify the rejected proposal no longer appears.
 
-## Verification Evidence
+## Expected Results
 
-Status: Pass.
-
-Checks:
-- `dotnet build`: passed with 0 warnings and 0 errors.
-- `dotnet test`: passed, 25 tests.
-- UI smoke: passed.
-
-UI evidence:
-- Created a unique weight proposal.
-- Reloaded the app and verified the proposal still appeared.
-- Confirmed it and verified the card was removed.
-- Reloaded the app and verified the confirmed proposal no longer appeared.
-- Created another unique weight proposal.
-- Reloaded the app and verified the proposal still appeared.
-- Rejected it and verified the card was removed.
-- Reloaded the app and verified the rejected proposal no longer appeared.
+- `GET /api/command-proposals/pending?limit=20` returns only proposals with `Proposed` status.
+- Committed proposals do not reappear as confirmable cards.
+- Rejected proposals do not reappear as confirmable cards.
+- Acting on a stale already-decided proposal produces a clear non-success response, and the UI refreshes pending proposals.

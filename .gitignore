@@ -6,3 +6,12 @@ obj/
 *.db
 *.DS_Store
 storage/
+.dev/
+backups/
+.env
+.env.*
+!.env.example
+node_modules/
+tests/ui/node_modules/
+tests/ui/test-results/
+tests/ui/playwright-report/

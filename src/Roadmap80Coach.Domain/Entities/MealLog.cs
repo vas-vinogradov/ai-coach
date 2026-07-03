@@ -12,8 +12,12 @@ public sealed class MealLog
     public decimal? CarbsG { get; set; }
     public decimal? FatG { get; set; }
     public string Source { get; set; } = string.Empty;
+    public string Origin { get; set; } = DataOrigins.RealUser;
+    public string Status { get; set; } = "active";
     public string InferredFrom { get; set; } = string.Empty;
     public decimal? Confidence { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset? UpdatedAtUtc { get; set; }
+    public DateTimeOffset? DeletedAtUtc { get; set; }
 }

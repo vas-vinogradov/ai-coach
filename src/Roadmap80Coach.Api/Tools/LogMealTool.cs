@@ -91,6 +91,7 @@ public sealed class LogMealTool : IDomainTool
             CarbsG = payload.CarbsG,
             FatG = payload.FatG,
             Source = payload.Source,
+            Origin = OriginResolver.ForProposal(proposal, db),
             InferredFrom = payload.InferredFrom,
             Confidence = payload.Confidence,
             Notes = payload.Notes,

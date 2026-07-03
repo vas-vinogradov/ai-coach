@@ -28,6 +28,7 @@ public sealed class ImageRunEvidenceWorkflowTests
         var result = await service.CreateImageEvidenceAsync(
             userId,
             "watch screenshot",
+            "codex_test",
             new[]
             {
                 new RawInputAttachmentUpload(
@@ -77,6 +78,7 @@ public sealed class ImageRunEvidenceWorkflowTests
         var upload = await service.CreateImageEvidenceAsync(
             userId,
             "watch screenshot",
+            "codex_test",
             new[]
             {
                 new RawInputAttachmentUpload(
@@ -136,6 +138,7 @@ public sealed class ImageRunEvidenceWorkflowTests
         var result = await service.CreateImageEvidenceAsync(
             Guid.NewGuid(),
             null,
+            "codex_test",
             new[]
             {
                 new RawInputAttachmentUpload(

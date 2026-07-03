@@ -58,6 +58,7 @@ public sealed class LogWeightTool : IDomainTool
             EnteredUnit = payload.EnteredUnit,
             WeightKg = payload.WeightKg,
             Source = "chat",
+            Origin = OriginResolver.ForProposal(proposal, db),
             CreatedAtUtc = DateTimeOffset.UtcNow
         });
 

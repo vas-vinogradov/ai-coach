@@ -99,6 +99,7 @@ public sealed class LogRunTool : IDomainTool
             Rpe = payload.Rpe,
             Notes = payload.Notes,
             Source = payload.Source,
+            Origin = OriginResolver.ForProposal(proposal, db),
             InferredFrom = payload.InferredFrom,
             Confidence = payload.Confidence,
             CreatedAtUtc = DateTimeOffset.UtcNow

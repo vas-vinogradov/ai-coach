@@ -15,10 +15,14 @@ Write-Host "Repository: $repoRoot"
 
 # Ensure expected tool paths are available in this shell session.
 $dockerBin = "C:\Program Files\Docker\Docker\resources\bin"
+$dotnetRoot = Join-Path $env:USERPROFILE ".dotnet"
 $dotnetTools = Join-Path $env:USERPROFILE ".dotnet\tools"
 
 if (Test-Path $dockerBin) {
     $env:PATH = "$dockerBin;$env:PATH"
+}
+if (Test-Path $dotnetRoot) {
+    $env:PATH = "$dotnetRoot;$env:PATH"
 }
 if (Test-Path $dotnetTools) {
     $env:PATH = "$dotnetTools;$env:PATH"
@@ -47,7 +51,22 @@ if ($RunTests) {
     dotnet test
 }
 
-Write-Host "Starting API on http://localhost:$ApiPort" -ForegroundColor Green
+$tailscaleIp = $null
+if (Get-Command tailscale -ErrorAction SilentlyContinue) {
+    $tailscaleIp = & tailscale ip -4 2>$null | Select-Object -First 1
+    if ($null -ne $tailscaleIp) {
+        $tailscaleIp = $tailscaleIp.Trim()
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($tailscaleIp)) {
+    throw "Tailscale IPv4 address not found. Start Tailscale and retry."
+}
+
+$apiUrl = "http://$tailscaleIp`:$ApiPort"
+
+Write-Host "Starting API on $apiUrl" -ForegroundColor Green
+Write-Host "Open this URL from your iPhone while connected to Tailscale." -ForegroundColor Green
 Write-Host "Press Ctrl+C to stop." -ForegroundColor Green
 
-dotnet run --project src/Roadmap80Coach.Api --urls "http://localhost:$ApiPort"
+dotnet run --project src/Roadmap80Coach.Api --urls $apiUrl

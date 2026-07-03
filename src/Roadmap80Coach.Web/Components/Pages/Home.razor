@@ -4,7 +4,11 @@
 @using System.Net.Http.Json
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
 @inject IHttpClientFactory HttpClientFactory
+@inject IJSRuntime JSRuntime
+@inject IConfiguration Configuration
 
 <PageTitle>Roadmap80 Coach</PageTitle>
 
@@ -14,16 +18,23 @@
             <h1>Roadmap80 Coach</h1>
             <p>@StatusText</p>
         </div>
+        <span class="environment-badge @EnvironmentBadgeClass" data-testid="environment-badge">@EnvironmentBadgeText</span>
     </header>
 
     <nav class="tabs" aria-label="Primary">
-        <button class="tab @(ActiveTab == "chat" ? "active" : null)" type="button" @onclick='() => SelectTabAsync("chat")'>Chat</button>
-        <button class="tab @(ActiveTab == "recent" ? "active" : null)" type="button" @onclick='() => SelectTabAsync("recent")'>Recent</button>
+        <button class="tab @(ActiveTab == "chat" ? "active" : null)" data-testid="tab-chat" type="button" @onclick='() => SelectTabAsync("chat")'>Chat</button>
+        <button class="tab @(ActiveTab == "recent" ? "active" : null)" data-testid="tab-recent" type="button" @onclick='() => SelectTabAsync("recent")'>Recent</button>
+        <button class="tab @(ActiveTab == "friction" ? "active" : null)" data-testid="tab-friction" type="button" @onclick='() => SelectTabAsync("friction")'>Dev/Friction</button>
+        <button class="tab @(ActiveTab == "reasoning" ? "active" : null)" data-testid="tab-reasoning" type="button" @onclick='() => SelectTabAsync("reasoning")'>Reasoning</button>
     </nav>
 
     @if (ActiveTab == "chat")
     {
         <section class="chat-panel" aria-label="Chat">
+            <div class="section-heading">
+                <h2>Chat</h2>
+                <button class="secondary compact" type="button" @onclick="RefreshVisibleDataAsync" disabled="@IsBusy">Refresh</button>
+            </div>
             <div class="messages">
                 @foreach (var message in Messages)
                 {
@@ -35,48 +46,138 @@
 
             @if (PendingProposals.Count > 0)
             {
-                <div class="proposal-list" aria-label="Pending proposals">
+                <div class="proposal-list" data-testid="proposal-list" aria-label="Pending proposals">
                     @foreach (var proposal in PendingProposals)
                     {
-                        <section class="proposal-card" aria-label="Proposal">
+                        <section class="proposal-card" data-testid="proposal-card" data-proposal-id="@proposal.ProposalId" data-tool-name="@proposal.ToolName" aria-label="Proposal">
                             <div>
                                 <span class="label">@proposal.ToolName</span>
+                                <span class="planner-source" data-testid="proposal-source">@FormatPlannerSource(proposal.PlannerSource)</span>
                                 <strong>@GetProposalTitle(proposal)</strong>
+                                <p>@FormatOccurredAt(proposal.CreatedAt)</p>
                             </div>
+                            @if (!string.IsNullOrWhiteSpace(proposal.CanonicalProposalJson))
+                            {
+                                <div class="canonical-summary" data-testid="canonical-proposal">
+                                    @((MarkupString)FormatCanonicalProposal(proposal.CanonicalProposalJson))
+                                </div>
+                            }
                             <pre>@FormatPayload(proposal.PayloadJson)</pre>
                             <div class="actions">
-                                <button class="primary" type="button" @onclick="() => ConfirmProposalAsync(proposal)" disabled="@IsBusy">Confirm</button>
-                                <button class="secondary" type="button" @onclick="() => RejectProposalAsync(proposal)" disabled="@IsBusy">Reject</button>
+                                <button class="primary" data-testid="proposal-confirm" type="button" @onclick="() => ConfirmProposalAsync(proposal)" disabled="@IsBusy">Confirm</button>
+                                <button class="secondary" data-testid="proposal-reject" type="button" @onclick="() => RejectProposalAsync(proposal)" disabled="@IsBusy">Reject</button>
                             </div>
                         </section>
                     }
                 </div>
             }
 
+            @if (EvidenceCards.Count > 0)
+            {
+                <div class="evidence-list" aria-label="Image evidence">
+                    @foreach (var evidence in EvidenceCards)
+                    {
+                        <section class="evidence-card" aria-label="Uploaded evidence">
+                            <div>
+                                <span class="label">@evidence.SourceType</span>
+                                <strong>@FormatEvidenceTitle(evidence)</strong>
+                                @if (!string.IsNullOrWhiteSpace(evidence.RawMessage))
+                                {
+                                    <p>@evidence.RawMessage</p>
+                                }
+                            </div>
+                            @if (evidence.Previews.Count > 0)
+                            {
+                                <div class="image-preview-grid" aria-label="Image previews">
+                                    @foreach (var preview in evidence.Previews)
+                                    {
+                                        <figure class="image-preview">
+                                            <img src="@preview.DataUrl" alt="@preview.FileName" />
+                                            <figcaption>@preview.FileName</figcaption>
+                                        </figure>
+                                    }
+                                </div>
+                            }
+                            <ul class="attachment-list">
+                                @foreach (var attachment in evidence.Attachments)
+                                {
+                                    <li>
+                                        @attachment.OriginalFileName
+                                        <span>@FormatBytes(attachment.SizeBytes)</span>
+                                    </li>
+                                }
+                            </ul>
+                            <div class="manual-grid">
+                                <label class="field">
+                                    <span>Distance</span>
+                                    <InputNumber class="text-input" @bind-Value="ManualEnteredDistance" />
+                                </label>
+                                <label class="field">
+                                    <span>Unit</span>
+                                    <InputSelect class="text-input" @bind-Value="ManualEnteredDistanceUnit">
+                                        <option value="mi">mi</option>
+                                        <option value="km">km</option>
+                                        <option value="m">m</option>
+                                    </InputSelect>
+                                </label>
+                                <label class="field">
+                                    <span>Meters</span>
+                                    <InputNumber class="text-input" @bind-Value="ManualDistanceM" />
+                                </label>
+                                <label class="field">
+                                    <span>Seconds</span>
+                                    <InputNumber class="text-input" @bind-Value="ManualDurationS" />
+                                </label>
+                                <label class="field wide">
+                                    <span>Duration</span>
+                                    <InputText class="text-input" @bind-Value="ManualEnteredDuration" />
+                                </label>
+                                <label class="field">
+                                    <span>Avg HR</span>
+                                    <InputNumber class="text-input" @bind-Value="ManualAvgHr" />
+                                </label>
+                                <label class="field">
+                                    <span>Max HR</span>
+                                    <InputNumber class="text-input" @bind-Value="ManualMaxHr" />
+                                </label>
+                                <label class="field">
+                                    <span>RPE</span>
+                                    <InputNumber class="text-input" @bind-Value="ManualRpe" />
+                                </label>
+                                <label class="field wide">
+                                    <span>Notes</span>
+                                    <InputText class="text-input" @bind-Value="ManualNotes" />
+                                </label>
+                            </div>
+                            <button class="primary full" type="button" @onclick="() => CreateManualRunProposalAsync(evidence)" disabled="@IsBusy">Create Proposal</button>
+                        </section>
+                    }
+                </div>
+            }
+
             <EditForm Model="this" OnSubmit="SendChatAsync" class="composer">
-                <textarea class="composer-input" @bind="ChatText" @bind:event="oninput" placeholder="Log weight 97.1 kg or log run 5 miles in 55 minutes"></textarea>
-                <button class="send" type="submit" disabled="@(IsBusy || string.IsNullOrWhiteSpace(ChatText))">Send</button>
+                <textarea class="composer-input" data-testid="chat-input" @bind="ChatText" @bind:event="oninput" placeholder="Log weight 97.1 kg or log run 5 miles in 55 minutes"></textarea>
+                <label class="attachment-button" title="Attach images">
+                    <span>Attach</span>
+                    <InputFile class="attachment-input" OnChange="OnFilesSelected" multiple accept="image/jpeg,image/png,image/webp" />
+                </label>
+                <button class="send" data-testid="chat-send" type="submit" disabled="@(IsBusy || (string.IsNullOrWhiteSpace(ChatText) && SelectedFiles.Count == 0))">Send</button>
             </EditForm>
-        </section>
-
-        <section class="image-panel" aria-label="Image evidence">
-            <div class="section-heading">
-                <h2>Image Evidence</h2>
-                <span>Manual run stub</span>
-            </div>
-
-            <label class="field">
-                <span>Note</span>
-                <InputText class="text-input" @bind-Value="ImageMessage" />
-            </label>
-
-            <label class="field">
-                <span>Images</span>
-                <InputFile class="file-input" OnChange="OnFilesSelected" multiple accept="image/jpeg,image/png,image/webp" />
-            </label>
 
             @if (SelectedFiles.Count > 0)
             {
+                @if (SelectedImagePreviews.Count > 0)
+                {
+                    <div class="image-preview-grid compact-preview" aria-label="Selected image previews">
+                        @foreach (var preview in SelectedImagePreviews)
+                        {
+                            <figure class="image-preview">
+                                <img src="@preview.DataUrl" alt="@preview.FileName" />
+                                <figcaption>@preview.FileName</figcaption>
+                            </figure>
+                        }
+                    </div>
+                }
                 <ul class="attachment-list">
                     @foreach (var file in SelectedFiles)
                     {
@@ -84,100 +185,172 @@
                     }
                 </ul>
             }
-
-            <button class="primary full" type="button" @onclick="UploadImageEvidenceAsync" disabled="@(IsBusy || SelectedFiles.Count == 0)">Upload Evidence</button>
-
-            @if (ImageEvidence is not null)
-            {
-                <section class="evidence-card" aria-label="Uploaded evidence">
-                    <div>
-                        <span class="label">@ImageEvidence.SourceType</span>
-                        <strong>@ImageEvidence.RawInputId</strong>
-                    </div>
-                    <ul class="attachment-list">
-                        @foreach (var attachment in ImageEvidence.Attachments)
-                        {
-                            <li>
-                                @attachment.OriginalFileName
-                                <span>@FormatBytes(attachment.SizeBytes)</span>
-                            </li>
-                        }
-                    </ul>
-                </section>
-
-                <div class="manual-grid">
-                    <label class="field">
-                        <span>Distance</span>
-                        <InputNumber class="text-input" @bind-Value="ManualEnteredDistance" />
-                    </label>
-                    <label class="field">
-                        <span>Unit</span>
-                        <InputSelect class="text-input" @bind-Value="ManualEnteredDistanceUnit">
-                            <option value="mi">mi</option>
-                            <option value="km">km</option>
-                            <option value="m">m</option>
-                        </InputSelect>
-                    </label>
-                    <label class="field">
-                        <span>Meters</span>
-                        <InputNumber class="text-input" @bind-Value="ManualDistanceM" />
-                    </label>
-                    <label class="field">
-                        <span>Seconds</span>
-                        <InputNumber class="text-input" @bind-Value="ManualDurationS" />
-                    </label>
-                    <label class="field wide">
-                        <span>Duration</span>
-                        <InputText class="text-input" @bind-Value="ManualEnteredDuration" />
-                    </label>
-                    <label class="field">
-                        <span>Avg HR</span>
-                        <InputNumber class="text-input" @bind-Value="ManualAvgHr" />
-                    </label>
-                    <label class="field">
-                        <span>Max HR</span>
-                        <InputNumber class="text-input" @bind-Value="ManualMaxHr" />
-                    </label>
-                    <label class="field">
-                        <span>RPE</span>
-                        <InputNumber class="text-input" @bind-Value="ManualRpe" />
-                    </label>
-                    <label class="field wide">
-                        <span>Notes</span>
-                        <InputText class="text-input" @bind-Value="ManualNotes" />
-                    </label>
-                </div>
-
-                <button class="primary full" type="button" @onclick="CreateManualRunProposalAsync" disabled="@IsBusy">Create Proposal</button>
-            }
         </section>
     }
-    else
+    else if (ActiveTab == "recent")
     {
         <section class="recent-panel" aria-label="Recent entries">
             <div class="section-heading">
-                <h2>Recent</h2>
+                <h2>Today's Timeline</h2>
                 <button class="secondary compact" type="button" @onclick="LoadRecentEntriesAsync" disabled="@IsBusy">Refresh</button>
             </div>
+            <div class="quick-status" aria-label="Quick status">
+                @foreach (var item in QuickStatusItems)
+                {
+                    <span class="status-pill @(item.IsComplete ? "complete" : "missing")">@item.Label @item.Marker</span>
+                }
+            </div>
+            <div class="filters" aria-label="Recent filters">
+                <button class="filter @(RecentFilter == "today" ? "active" : null)" type="button" @onclick='() => SetRecentFilter("today")'>Today</button>
+                <button class="filter @(RecentFilter == "last7" ? "active" : null)" type="button" @onclick='() => SetRecentFilter("last7")'>Last 7 days</button>
+                <button class="filter @(RecentFilter == "all" ? "active" : null)" type="button" @onclick='() => SetRecentFilter("all")'>All</button>
+            </div>
 
-            @if (RecentEntries.Count == 0)
+            @if (FilteredRecentEntries.Count == 0)
             {
                 <div class="empty-state">No committed entries yet.</div>
             }
             else
             {
-                <div class="recent-list">
-                    @foreach (var entry in RecentEntries)
+                <div class="recent-list" data-testid="recent-list">
+                    @foreach (var group in RecentGroups)
                     {
-                        <article class="recent-entry">
+                        <section class="recent-group" aria-label="@group.Label">
+                            <h3>@group.Label</h3>
+                            @foreach (var entry in group.Entries)
+                            {
+                                <article class="recent-entry" data-testid="recent-entry" data-entry-id="@entry.Id" data-entry-type="@entry.EntryType">
+                                    <div>
+                                        <span class="label">@entry.EntryType</span>
+                                        <strong>@entry.Title</strong>
+                                        @if (entry.Origin != "real_user")
+                                        {
+                                            <span class="origin-badge">@entry.Origin</span>
+                                        }
+                                        <p>@entry.Subtitle</p>
+                                    </div>
+                                    <div class="entry-meta">
+                                        <span>@FormatOccurredAt(entry.OccurredAt)</span>
+                                        <span>@entry.Source</span>
+                                        <div class="entry-actions">
+                                            <button class="secondary compact" data-testid="entry-edit" type="button" @onclick="() => EditEntryAsync(entry)" disabled="@IsBusy">Edit</button>
+                                            <button class="secondary compact danger" data-testid="entry-delete" type="button" @onclick="() => DeleteEntryAsync(entry)" disabled="@IsBusy">Delete</button>
+                                        </div>
+                                    </div>
+                                </article>
+                            }
+                        </section>
+                    }
+                </div>
+            }
+        </section>
+    }
+    else if (ActiveTab == "friction")
+    {
+        <section class="recent-panel" aria-label="Friction log">
+            <div class="section-heading">
+                <h2>Open Friction</h2>
+                <button class="secondary compact" type="button" @onclick="LoadFrictionLogsAsync" disabled="@IsBusy">Refresh</button>
+            </div>
+
+            @if (FrictionLogs.Count == 0)
+            {
+                <div class="empty-state">No open friction items.</div>
+            }
+            else
+            {
+                <div class="friction-list" data-testid="friction-list">
+                    @foreach (var item in FrictionLogs)
+                    {
+                        <article class="friction-entry" data-testid="friction-entry" data-friction-id="@item.Id" data-friction-type="@item.Type">
                             <div>
-                                <span class="label">@entry.EntryType</span>
-                                <strong>@entry.Title</strong>
-                                <p>@entry.Subtitle</p>
+                                <span class="label">@item.Type</span>
+                                <strong>@item.Title</strong>
+                                <p>@item.Description</p>
                             </div>
                             <div class="entry-meta">
-                                <span>@FormatOccurredAt(entry.OccurredAt)</span>
-                                <span>@entry.Source</span>
+                                <span>@item.Area</span>
+                                <span>@item.Severity</span>
+                                <span>@FormatOccurredAt(item.CreatedAtUtc)</span>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="recent-panel" aria-label="Reasoning Inspector">
+            <div class="section-heading">
+                <h2>Reasoning Inspector</h2>
+                <button class="secondary compact" type="button" @onclick="LoadReasoningSessionsAsync" disabled="@IsBusy">Refresh</button>
+            </div>
+
+            @if (ReasoningSessions.Count == 0)
+            {
+                <div class="empty-state">No reasoning sessions yet.</div>
+            }
+            else
+            {
+                <div class="inspector-layout">
+                    <div class="session-list" data-testid="reasoning-session-list">
+                        @foreach (var session in ReasoningSessions)
+                        {
+                            <button class="session-row @(SelectedReasoningSession?.Id == session.Id ? "active" : null)"
+                                    type="button"
+                                    data-testid="reasoning-session"
+                                    @onclick="() => SelectReasoningSessionAsync(session.Id)">
+                                <strong>@session.Status</strong>
+                                <span>@FormatOccurredAt(session.StartedAtUtc)</span>
+                                <span>@session.EvidenceSummary</span>
+                            </button>
+                        }
+                    </div>
+
+                    @if (SelectedReasoningSession is not null)
+                    {
+                        <article class="inspector-detail" data-testid="reasoning-detail">
+                            <div class="metrics-grid">
+                                <span>Total @FormatMs(SelectedReasoningSession.TotalDurationMs)</span>
+                                <span>AI @FormatMs(SelectedReasoningSession.AiLatencyMs)</span>
+                                <span>Context @FormatMs(SelectedReasoningSession.ContextResolutionLatencyMs)</span>
+                                <span>Clarifications @SelectedReasoningSession.ClarificationCount</span>
+                                <span>Decision @(SelectedReasoningSession.ProposalDecision ?? "-")</span>
+                                <span>AI failures @SelectedReasoningSession.AiFailureCount</span>
+                                <span>Validation failures @SelectedReasoningSession.ValidationFailureCount</span>
+                            </div>
+                            <section class="evidence-block">
+                                <span class="label">Evidence</span>
+                                <p>@SelectedReasoningSession.EvidenceSummary</p>
+                            </section>
+                            <div class="trace-list">
+                                @foreach (var trace in SelectedReasoningSession.Events)
+                                {
+                                    <details class="trace-event" open="@(trace.Sequence == 1)">
+                                        <summary>
+                                            <span>@trace.Sequence</span>
+                                            <strong>@trace.Stage</strong>
+                                            <span>@trace.Capability</span>
+                                            <span>@trace.Status</span>
+                                            <span>@FormatMs(trace.DurationMs ?? trace.LatencyMs)</span>
+                                        </summary>
+                                        <dl>
+                                            <dt>Input</dt>
+                                            <dd>@trace.InputSummary</dd>
+                                            <dt>Output</dt>
+                                            <dd>@trace.OutputSummary</dd>
+                                            <dt>Model</dt>
+                                            <dd>@(trace.AiModel ?? "-")</dd>
+                                            <dt>Tokens</dt>
+                                            <dd>@FormatTokens(trace)</dd>
+                                            <dt>Confidence</dt>
+                                            <dd>@(trace.Confidence?.ToString("0.00") ?? "-")</dd>
+                                            <dt>Diagnostics</dt>
+                                            <dd><pre>@(trace.DiagnosticsJson ?? trace.Error ?? "-")</pre></dd>
+                                        </dl>
+                                    </details>
+                                }
                             </div>
                         </article>
                     }
@@ -217,6 +390,32 @@
         align-items: center;
         justify-content: space-between;
         padding: 8px 2px;
+        gap: 12px;
+    }
+
+    .environment-badge {
+        align-self: start;
+        border: 1px solid #cdd5df;
+        border-radius: 6px;
+        padding: 5px 8px;
+        background: #eef2f6;
+        color: #26323f;
+        font-size: .74rem;
+        font-weight: 800;
+        letter-spacing: 0;
+        white-space: nowrap;
+    }
+
+    .environment-badge.development {
+        border-color: #f0c36a;
+        background: #fff7df;
+        color: #815500;
+    }
+
+    .environment-badge.personal {
+        border-color: #9ed5bd;
+        background: #e7f7ef;
+        color: #1f6b49;
     }
 
     h1, h2, p {
@@ -239,7 +438,7 @@
 
     .tabs {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
         padding: 4px;
         border-radius: 8px;
@@ -257,14 +456,14 @@
         box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
     }
 
-    .chat-panel, .image-panel, .recent-panel, .proposal-card, .evidence-card, .recent-entry {
+    .chat-panel, .recent-panel, .proposal-card, .evidence-card, .recent-entry {
         background: #ffffff;
         border: 1px solid #deded8;
         border-radius: 8px;
         box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
     }
 
-    .chat-panel, .image-panel, .recent-panel {
+    .chat-panel, .recent-panel {
         display: grid;
         gap: 12px;
         padding: 12px;
@@ -301,7 +500,7 @@
         color: #26323f;
     }
 
-    .proposal-list, .proposal-card, .evidence-card {
+    .proposal-list, .proposal-card, .evidence-list, .evidence-card {
         display: grid;
         gap: 10px;
     }
@@ -324,7 +523,7 @@
 
     .composer {
         display: grid;
-        grid-template-columns: 1fr auto;
+        grid-template-columns: 1fr auto auto;
         gap: 8px;
         align-items: stretch;
     }
@@ -375,6 +574,27 @@
         color: #26323f;
     }
 
+    .attachment-button {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 40px;
+        border-radius: 6px;
+        padding: 0 14px;
+        background: #eceee8;
+        color: #26323f;
+        font-weight: 650;
+        cursor: pointer;
+        overflow: hidden;
+    }
+
+    .attachment-input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+    }
+
     .actions {
         display: flex;
         gap: 8px;
@@ -394,9 +614,91 @@
         font-size: .9rem;
     }
 
-    .recent-list {
+    .filters {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .quick-status {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        min-height: 30px;
+        border-radius: 6px;
+        padding: 0 9px;
+        font-size: .84rem;
+        font-weight: 650;
+    }
+
+    .status-pill.complete {
+        background: #e7f3ee;
+        color: #1f6f5b;
+    }
+
+    .status-pill.missing {
+        background: #f5f7f8;
+        color: #667085;
+    }
+
+    .origin-badge {
+        display: inline-flex;
+        align-items: center;
+        width: fit-content;
+        min-height: 22px;
+        margin-left: 6px;
+        border-radius: 6px;
+        padding: 0 7px;
+        background: #fff4d6;
+        color: #7a4d00;
+        font-size: .72rem;
+        font-weight: 700;
+        vertical-align: text-bottom;
+    }
+
+    .planner-source {
+        display: inline-flex;
+        align-items: center;
+        width: fit-content;
+        min-height: 22px;
+        margin-left: 6px;
+        border-radius: 6px;
+        padding: 0 7px;
+        background: #eef2f6;
+        color: #475467;
+        font-size: .72rem;
+        font-weight: 700;
+        vertical-align: text-bottom;
+    }
+
+    .filter {
+        min-height: 34px;
+        background: #eceee8;
+        color: #26323f;
+        font-size: .9rem;
+    }
+
+    .filter.active {
+        background: #274c77;
+        color: #ffffff;
+    }
+
+    .recent-list, .recent-group, .friction-list {
         display: grid;
         gap: 8px;
+    }
+
+    .recent-group h3 {
+        margin: 8px 0 0;
+        font-size: .82rem;
+        color: #667085;
+        text-transform: uppercase;
+        letter-spacing: 0;
     }
 
     .recent-entry {
@@ -406,7 +708,17 @@
         padding: 12px;
     }
 
-    .recent-entry strong, .recent-entry p {
+    .friction-entry {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+    }
+
+    .recent-entry strong, .recent-entry p, .friction-entry strong, .friction-entry p {
         overflow-wrap: anywhere;
     }
 
@@ -416,6 +728,18 @@
         justify-items: end;
         gap: 4px;
         white-space: nowrap;
+    }
+
+    .entry-actions {
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+    }
+
+    .danger {
+        color: #9f2a1d;
+        border-color: #f0c7c0;
+        background: #fff4f2;
     }
 
     .empty-state {
@@ -434,11 +758,6 @@
         color: #3d4852;
     }
 
-    .file-input {
-        width: 100%;
-        min-height: 40px;
-    }
-
     .attachment-list {
         display: grid;
         gap: 6px;
@@ -455,6 +774,40 @@
         border-radius: 6px;
         background: #f5f7f8;
         overflow-wrap: anywhere;
+    }
+
+    .image-preview-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        gap: 8px;
+    }
+
+    .compact-preview {
+        grid-template-columns: repeat(auto-fit, minmax(82px, 128px));
+    }
+
+    .image-preview {
+        display: grid;
+        gap: 5px;
+        margin: 0;
+        min-width: 0;
+    }
+
+    .image-preview img {
+        width: 100%;
+        aspect-ratio: 1;
+        object-fit: cover;
+        border-radius: 6px;
+        border: 1px solid #d8dde3;
+        background: #f5f7f8;
+    }
+
+    .image-preview figcaption {
+        color: #667085;
+        font-size: .76rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .manual-grid {
@@ -485,14 +838,34 @@
 
     @@media (max-width: 640px) {
         .app-shell {
-            padding: 10px;
-        }
+        padding: 10px;
+    }
+
+    .canonical-summary {
+        display: grid;
+        gap: 6px;
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8fafc;
+        color: #344054;
+        font-size: .86rem;
+    }
+
+    .canonical-summary strong {
+        display: block;
+        color: #1f2933;
+    }
+
+    .canonical-summary code {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
 
         .composer {
             grid-template-columns: 1fr;
         }
 
-        .send {
+        .send, .attachment-button {
             width: 100%;
         }
 
@@ -517,6 +890,10 @@
             grid-template-columns: 1fr;
         }
 
+        .friction-entry {
+            grid-template-columns: 1fr;
+        }
+
         .entry-meta {
             justify-items: start;
         }
@@ -533,18 +910,25 @@
     private List<ChatMessageView> Messages { get; set; } = new();
 
     private string ChatText { get; set; } = string.Empty;
-    private string ImageMessage { get; set; } = string.Empty;
     private string ActiveTab { get; set; } = "chat";
+    private string RecentFilter { get; set; } = "today";
     private bool IsBusy { get; set; }
     private string StatusText { get; set; } = "Connected to existing API flows";
     private string? ErrorText { get; set; }
     private List<ProposalResponse> PendingProposals { get; set; } = new();
-    private ImageRunEvidenceResponse? ImageEvidence { get; set; }
+    private List<ImageEvidenceCard> EvidenceCards { get; set; } = new();
     private List<RecentEntryResponse> RecentEntries { get; set; } = new();
+    private List<FrictionLogResponse> FrictionLogs { get; set; } = new();
+    private List<ReasoningSessionSummaryResponse> ReasoningSessions { get; set; } = new();
+    private ReasoningSessionResponse? SelectedReasoningSession { get; set; }
     private bool HasLoadedRecent { get; set; }
+    private bool HasLoadedFriction { get; set; }
+    private bool HasLoadedReasoning { get; set; }
     private bool HasLoadedChatHistory { get; set; }
     private bool HasLoadedPendingProposals { get; set; }
     private List<IBrowserFile> SelectedFiles { get; set; } = new();
+    private List<ImagePreview> SelectedImagePreviews { get; set; } = new();
+    private CancellationTokenSource? PollingCts { get; set; }
 
     private decimal ManualEnteredDistance { get; set; } = 5m;
     private string ManualEnteredDistanceUnit { get; set; } = "mi";
@@ -557,11 +941,80 @@
     private string? ManualNotes { get; set; } = "manual stub";
 
     private HttpClient Api => HttpClientFactory.CreateClient("CoachApi");
+    private string RoadmapEnvironment => Configuration["Roadmap80:Environment"] ?? "Development";
+    private string EnvironmentBadgeText => string.Equals(RoadmapEnvironment, "Personal", StringComparison.OrdinalIgnoreCase)
+        ? "PERSONAL"
+        : "DEV";
+    private string EnvironmentBadgeClass => string.Equals(RoadmapEnvironment, "Personal", StringComparison.OrdinalIgnoreCase)
+        ? "personal"
+        : "development";
+
+    private List<RecentEntryResponse> FilteredRecentEntries
+    {
+        get
+        {
+            var today = DateTimeOffset.Now.Date;
+            return RecentEntries
+                .Where(entry => RecentFilter switch
+                {
+                    "today" => entry.OccurredAt.ToLocalTime().Date == today,
+                    "last7" => entry.OccurredAt.ToLocalTime().Date >= today.AddDays(-6),
+                    _ => true
+                })
+                .OrderByDescending(entry => entry.OccurredAt)
+                .ToList();
+        }
+    }
+
+    private List<RecentEntryGroup> RecentGroups
+    {
+        get
+        {
+            var today = DateTimeOffset.Now.Date;
+            var groups = FilteredRecentEntries
+                .GroupBy(entry =>
+                {
+                    var localDate = entry.OccurredAt.ToLocalTime().Date;
+                    if (localDate == today)
+                    {
+                        return "Today";
+                    }
+
+                    return localDate == today.AddDays(-1) ? "Yesterday" : "Earlier";
+                })
+                .ToDictionary(group => group.Key, group => group.OrderByDescending(entry => entry.OccurredAt).ToList());
+
+            return new[] { "Today", "Yesterday", "Earlier" }
+                .Where(label => groups.ContainsKey(label))
+                .Select(label => new RecentEntryGroup(label, groups[label]))
+                .ToList();
+        }
+    }
+
+    private List<QuickStatusItem> QuickStatusItems
+    {
+        get
+        {
+            var todayEntries = RecentEntries
+                .Where(entry => entry.OccurredAt.ToLocalTime().Date == DateTimeOffset.Now.Date)
+                .ToList();
+            return new List<QuickStatusItem>
+            {
+                BuildQuickStatus("Weight", todayEntries.Any(x => x.EntryType == "weight")),
+                BuildQuickStatus("Sleep", todayEntries.Any(x => x.EntryType == "sleep")),
+                BuildQuickStatus("Breakfast", todayEntries.Any(x => x.EntryType == "meal" && x.Title.Equals("Breakfast", StringComparison.OrdinalIgnoreCase))),
+                BuildQuickStatus("Lunch", todayEntries.Any(x => x.EntryType == "meal" && x.Title.Equals("Lunch", StringComparison.OrdinalIgnoreCase))),
+                BuildQuickStatus("Dinner", todayEntries.Any(x => x.EntryType == "meal" && x.Title.Equals("Dinner", StringComparison.OrdinalIgnoreCase))),
+                BuildQuickStatus("Run", todayEntries.Any(x => x.EntryType == "run"))
+            };
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         await LoadChatHistoryAsync();
         await LoadPendingProposalsAsync();
+        StartPolling();
     }
 
     private async Task SelectTabAsync(string tab)
@@ -583,6 +1036,16 @@
         {
             await LoadRecentEntriesAsync();
         }
+
+        if (tab == "friction" && !HasLoadedFriction)
+        {
+            await LoadFrictionLogsAsync();
+        }
+
+        if (tab == "reasoning" && !HasLoadedReasoning)
+        {
+            await LoadReasoningSessionsAsync();
+        }
     }
 
     private async Task LoadChatHistoryAsync()
@@ -590,15 +1053,7 @@
         ErrorText = null;
         await RunBusyAsync(async () =>
         {
-            var history = await Api.GetFromJsonAsync<List<ChatHistoryMessageResponse>>(
-                "/api/chat/messages?limit=100",
-                JsonOptions);
-
-            Messages = history is { Count: > 0 }
-                ? history.Select(x => new ChatMessageView(x.Role, x.Content)).ToList()
-                : new List<ChatMessageView> { new("assistant", "Ready.") };
-
-            HasLoadedChatHistory = true;
+            await RefreshChatHistoryAsync();
             StatusText = "Chat";
         });
     }
@@ -608,12 +1063,7 @@
         ErrorText = null;
         await RunBusyAsync(async () =>
         {
-            var proposals = await Api.GetFromJsonAsync<List<ProposalResponse>>(
-                "/api/command-proposals/pending?limit=20",
-                JsonOptions);
-
-            PendingProposals = proposals ?? new List<ProposalResponse>();
-            HasLoadedPendingProposals = true;
+            await RefreshPendingProposalsAsync();
         });
     }
 
@@ -622,20 +1072,214 @@
         ErrorText = null;
         await RunBusyAsync(async () =>
         {
-            var entries = await Api.GetFromJsonAsync<List<RecentEntryResponse>>(
-                "/api/entries/recent?limit=50",
-                JsonOptions);
-
-            RecentEntries = entries ?? new List<RecentEntryResponse>();
-            HasLoadedRecent = true;
+            await RefreshRecentEntriesAsync();
             StatusText = "Recent entries";
         });
     }
 
+    private async Task RefreshVisibleDataAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            await RefreshChatHistoryAsync();
+            await RefreshPendingProposalsAsync();
+            if (ActiveTab == "recent")
+            {
+                await RefreshRecentEntriesAsync();
+            }
+            else if (ActiveTab == "friction")
+            {
+                await RefreshFrictionLogsAsync();
+            }
+            else if (ActiveTab == "reasoning")
+            {
+                await RefreshReasoningSessionsAsync();
+            }
+
+            StatusText = ActiveTab switch
+            {
+                "recent" => "Recent entries",
+                "friction" => "Friction log",
+                "reasoning" => "Reasoning inspector",
+                _ => "Chat"
+            };
+        });
+    }
+
+    private async Task LoadFrictionLogsAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            await RefreshFrictionLogsAsync();
+            StatusText = "Friction log";
+        });
+    }
+
+    private async Task RefreshChatHistoryAsync()
+    {
+        var history = await Api.GetFromJsonAsync<List<ChatHistoryMessageResponse>>(
+            "/api/chat/messages?limit=100",
+            JsonOptions);
+
+        var messages = history is { Count: > 0 }
+            ? history.Select(x => new ChatMessageView(x.Role, x.Content)).ToList()
+            : new List<ChatMessageView> { new("assistant", "Ready.") };
+
+        if (!Messages.SequenceEqual(messages))
+        {
+            Messages = messages;
+        }
+
+        HasLoadedChatHistory = true;
+    }
+
+    private async Task RefreshPendingProposalsAsync()
+    {
+        var proposals = await Api.GetFromJsonAsync<List<ProposalResponse>>(
+            "/api/command-proposals/pending?limit=20",
+            JsonOptions);
+
+        PendingProposals = proposals ?? new List<ProposalResponse>();
+        HasLoadedPendingProposals = true;
+    }
+
+    private async Task RefreshRecentEntriesAsync()
+    {
+        var entries = await Api.GetFromJsonAsync<List<RecentEntryResponse>>(
+            "/api/entries/recent?limit=50",
+            JsonOptions);
+
+        RecentEntries = entries ?? new List<RecentEntryResponse>();
+        HasLoadedRecent = true;
+    }
+
+    private async Task RefreshFrictionLogsAsync()
+    {
+        var logs = await Api.GetFromJsonAsync<List<FrictionLogResponse>>(
+            "/api/friction/open?limit=50",
+            JsonOptions);
+
+        FrictionLogs = logs ?? new List<FrictionLogResponse>();
+        HasLoadedFriction = true;
+    }
+
+    private async Task LoadReasoningSessionsAsync()
+    {
+        ErrorText = null;
+        await RunBusyAsync(async () =>
+        {
+            await RefreshReasoningSessionsAsync();
+            StatusText = "Reasoning inspector";
+        });
+    }
+
+    private async Task RefreshReasoningSessionsAsync()
+    {
+        var sessions = await Api.GetFromJsonAsync<List<ReasoningSessionSummaryResponse>>(
+            "/api/reasoning/sessions?limit=30",
+            JsonOptions);
+
+        ReasoningSessions = sessions ?? new List<ReasoningSessionSummaryResponse>();
+        HasLoadedReasoning = true;
+
+        if (SelectedReasoningSession is null && ReasoningSessions.Count > 0)
+        {
+            await SelectReasoningSessionAsync(ReasoningSessions[0].Id);
+        }
+        else if (SelectedReasoningSession is not null && ReasoningSessions.Any(x => x.Id == SelectedReasoningSession.Id))
+        {
+            await SelectReasoningSessionAsync(SelectedReasoningSession.Id);
+        }
+    }
+
+    private async Task SelectReasoningSessionAsync(Guid sessionId)
+    {
+        SelectedReasoningSession = await Api.GetFromJsonAsync<ReasoningSessionResponse>(
+            $"/api/reasoning/sessions/{sessionId}",
+            JsonOptions);
+    }
+
+    private void StartPolling()
+    {
+        PollingCts = new CancellationTokenSource();
+        _ = PollForUpdatesAsync(PollingCts.Token);
+    }
+
+    private async Task PollForUpdatesAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (IsBusy || await IsBrowserTabHiddenAsync())
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        await RefreshChatHistoryAsync();
+                        await RefreshPendingProposalsAsync();
+                        if (ActiveTab == "recent")
+                        {
+                            await RefreshRecentEntriesAsync();
+                        }
+                        else if (ActiveTab == "friction")
+                        {
+                            await RefreshFrictionLogsAsync();
+                        }
+
+                        StateHasChanged();
+                    }
+                    catch
+                    {
+                        // Polling is opportunistic; manual refresh remains available.
+                    }
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task<bool> IsBrowserTabHiddenAsync()
+    {
+        try
+        {
+            var visibilityState = await JSRuntime.InvokeAsync<string>("eval", "document.visibilityState");
+            return string.Equals(visibilityState, "hidden", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private void SetRecentFilter(string filter)
+    {
+        RecentFilter = filter;
+    }
+
     private async Task SendChatAsync()
     {
-        if (string.IsNullOrWhiteSpace(ChatText))
+        if (string.IsNullOrWhiteSpace(ChatText) && SelectedFiles.Count == 0)
         {
+            return;
+        }
+
+        if (SelectedFiles.Count > 0)
+        {
+            await UploadImageEvidenceAsync();
             return;
         }
 
@@ -646,10 +1290,11 @@
 
         await RunBusyAsync(async () =>
         {
-            var response = await Api.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest(UserId, text));
+            var response = await Api.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest(UserId, text, "real_user"));
             if (!response.IsSuccessStatusCode)
             {
                 await SetErrorAsync(response);
+                await LoadPendingProposalsAsync();
                 return;
             }
 
@@ -682,6 +1327,7 @@
             if (!response.IsSuccessStatusCode)
             {
                 await SetErrorAsync(response);
+                await LoadPendingProposalsAsync();
                 return;
             }
 
@@ -692,6 +1338,11 @@
             if (HasLoadedRecent)
             {
                 await LoadRecentEntriesAsync();
+            }
+
+            if (proposal.ToolName == "log_friction" && HasLoadedFriction)
+            {
+                await LoadFrictionLogsAsync();
             }
         });
     }
@@ -708,6 +1359,7 @@
             if (!response.IsSuccessStatusCode)
             {
                 await SetErrorAsync(response);
+                await LoadPendingProposalsAsync();
                 return;
             }
 
@@ -717,20 +1369,33 @@
         });
     }
 
-    private void OnFilesSelected(InputFileChangeEventArgs args)
+    private async Task OnFilesSelected(InputFileChangeEventArgs args)
     {
         SelectedFiles = args.GetMultipleFiles(6).ToList();
+        SelectedImagePreviews = new List<ImagePreview>();
+        foreach (var file in SelectedFiles)
+        {
+            SelectedImagePreviews.Add(await BuildImagePreviewAsync(file));
+        }
+
         ErrorText = null;
     }
 
     private async Task UploadImageEvidenceAsync()
     {
+        var text = ChatText.Trim();
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            Messages.Add(new ChatMessageView("user", text));
+        }
+
         ErrorText = null;
         await RunBusyAsync(async () =>
         {
             using var content = new MultipartFormDataContent();
             content.Add(new StringContent(UserId.ToString()), "userId");
-            content.Add(new StringContent(ImageMessage ?? string.Empty), "message");
+            content.Add(new StringContent(text), "message");
+            content.Add(new StringContent("real_user"), "origin");
 
             var streams = new List<Stream>();
             try
@@ -751,8 +1416,23 @@
                     return;
                 }
 
-                ImageEvidence = await response.Content.ReadFromJsonAsync<ImageRunEvidenceResponse>(JsonOptions);
+                var evidence = await response.Content.ReadFromJsonAsync<ImageRunEvidenceResponse>(JsonOptions);
+                if (evidence is not null)
+                {
+                    EvidenceCards.Insert(0, new ImageEvidenceCard(
+                        evidence.RawInputId,
+                        evidence.UserId,
+                        evidence.SourceType,
+                        evidence.RawMessage,
+                        evidence.CorrelationId,
+                        evidence.Attachments,
+                        SelectedImagePreviews.ToList()));
+                    Messages.Add(new ChatMessageView("assistant", $"Uploaded {evidence.Attachments.Count} image attachment(s)."));
+                }
+
                 SelectedFiles.Clear();
+                SelectedImagePreviews.Clear();
+                ChatText = string.Empty;
                 StatusText = "Evidence uploaded";
             }
             finally
@@ -765,13 +1445,8 @@
         });
     }
 
-    private async Task CreateManualRunProposalAsync()
+    private async Task CreateManualRunProposalAsync(ImageEvidenceCard evidence)
     {
-        if (ImageEvidence is null)
-        {
-            return;
-        }
-
         ErrorText = null;
         await RunBusyAsync(async () =>
         {
@@ -789,7 +1464,7 @@
                 ManualNotes);
 
             var response = await Api.PostAsJsonAsync(
-                $"/api/raw-inputs/{ImageEvidence.RawInputId}/run-proposals/manual-stub",
+                $"/api/raw-inputs/{evidence.RawInputId}/run-proposals/manual-stub",
                 request);
 
             if (!response.IsSuccessStatusCode)
@@ -804,8 +1479,87 @@
                 AddOrReplacePendingProposal(proposal);
             }
 
+            EvidenceCards.RemoveAll(x => x.RawInputId == evidence.RawInputId);
             Messages.Add(new ChatMessageView("assistant", "Manual run proposal ready."));
             StatusText = "Proposal ready";
+        });
+    }
+
+    private async Task EditEntryAsync(RecentEntryResponse entry)
+    {
+        ErrorText = null;
+        var request = await BuildEditRequestAsync(entry);
+        if (request is null)
+        {
+            return;
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            var response = await Api.PatchAsJsonAsync($"/api/entries/{entry.EntryType}/{entry.Id}", request);
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetErrorAsync(response);
+                return;
+            }
+
+            await RefreshRecentEntriesAsync();
+            StatusText = "Entry updated";
+        });
+    }
+
+    private async Task<UpdateEntryRequest?> BuildEditRequestAsync(RecentEntryResponse entry)
+    {
+        if (entry.EntryType == "weight")
+        {
+            var value = await PromptAsync("Weight in kg", FormatPromptValue(entry.WeightKg));
+            return TryParseDecimal(value, out var weightKg)
+                ? new UpdateEntryRequest(weightKg, null, null, null, null, null)
+                : null;
+        }
+
+        if (entry.EntryType == "run")
+        {
+            var value = await PromptAsync("Run distance in miles", FormatPromptValue(entry.DistanceMi));
+            return TryParseDecimal(value, out var distanceMi)
+                ? new UpdateEntryRequest(null, distanceMi, null, null, null, null)
+                : null;
+        }
+
+        if (entry.EntryType == "meal")
+        {
+            var value = await PromptAsync("Meal calories", entry.CaloriesKcal?.ToString());
+            return int.TryParse(value, out var calories)
+                ? new UpdateEntryRequest(null, null, calories, entry.Details, null, null)
+                : null;
+        }
+
+        var details = await PromptAsync("Entry details", entry.Details ?? entry.Subtitle);
+        return string.IsNullOrWhiteSpace(details)
+            ? null
+            : new UpdateEntryRequest(null, null, null, details.Trim(), entry.Amount, entry.Unit);
+    }
+
+    private async Task DeleteEntryAsync(RecentEntryResponse entry)
+    {
+        ErrorText = null;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Delete {entry.Title}?");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            var response = await Api.DeleteAsync($"/api/entries/{entry.EntryType}/{entry.Id}");
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetErrorAsync(response);
+                return;
+            }
+
+            await RefreshRecentEntriesAsync();
+            StatusText = "Entry deleted";
         });
     }
 
@@ -849,8 +1603,57 @@
             "log_weight" => "Weight log",
             "log_run" => "Run log",
             "log_meal" => "Meal log",
+            "log_friction" => "Friction log",
+            "update_entry" => FormatEntryMutationTitle("Update", proposal.PayloadJson),
+            "delete_entry" => FormatEntryMutationTitle("Delete", proposal.PayloadJson),
             _ => "Command"
         };
+    }
+
+    private static string FormatEntryMutationTitle(string action, string payloadJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            if (document.RootElement.TryGetProperty("entryType", out var entryTypeElement)
+                && entryTypeElement.ValueKind == JsonValueKind.String)
+            {
+                var entryType = entryTypeElement.GetString();
+                if (!string.IsNullOrWhiteSpace(entryType))
+                {
+                    return $"{action} last {entryType}";
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return $"{action} entry";
+    }
+
+    private static string FormatPlannerSource(string plannerSource)
+    {
+        return plannerSource switch
+        {
+            var value when string.Equals(value, "reasoning_engine", StringComparison.OrdinalIgnoreCase) => "reasoning_engine",
+            var value when string.Equals(value, "ai_assisted", StringComparison.OrdinalIgnoreCase) => "ai_assisted",
+            _ => string.IsNullOrWhiteSpace(plannerSource) ? "unknown" : plannerSource
+        };
+    }
+
+    private static string FormatEvidenceTitle(ImageEvidenceCard evidence)
+    {
+        return $"{evidence.Attachments.Count} image attachment(s)";
+    }
+
+    private static async Task<ImagePreview> BuildImagePreviewAsync(IBrowserFile file)
+    {
+        await using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        var dataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(memory.ToArray())}";
+        return new ImagePreview(file.Name, dataUrl);
     }
 
     private string FormatPayload(string payloadJson)
@@ -866,6 +1669,116 @@
         }
     }
 
+    private static string FormatCanonicalProposal(string? canonicalProposalJson)
+    {
+        if (string.IsNullOrWhiteSpace(canonicalProposalJson))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(canonicalProposalJson);
+            var root = document.RootElement;
+            var parts = new List<string>();
+            AddLine(parts, "Capability", GetString(root, "capability"));
+            AddLine(parts, "Target", GetString(root, "target"));
+            if (root.TryGetProperty("resolvedTarget", out var resolvedTarget))
+            {
+                AddResolvedTarget(parts, resolvedTarget);
+            }
+
+            if (root.TryGetProperty("structuredFields", out var structuredFields))
+            {
+                parts.Add($"<div><strong>Structured fields</strong><code>{Escape(JsonSerializer.Serialize(structuredFields, new JsonSerializerOptions { WriteIndented = true }))}</code></div>");
+            }
+
+            AddLine(parts, "Narrative", GetString(root, "narrative"));
+            AddArray(parts, "Unmapped", root, "unmappedInformation");
+            AddReasoningTrace(parts, root);
+            return string.Join(string.Empty, parts);
+        }
+        catch (JsonException)
+        {
+            return $"<div><strong>Canonical proposal</strong><code>{Escape(canonicalProposalJson)}</code></div>";
+        }
+    }
+
+    private static void AddLine(List<string> parts, string label, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            parts.Add($"<div><strong>{Escape(label)}</strong>{Escape(value)}</div>");
+        }
+    }
+
+    private static void AddArray(List<string> parts, string label, JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        var values = array.EnumerateArray()
+            .Where(x => x.ValueKind == JsonValueKind.String)
+            .Select(x => x.GetString())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(Escape)
+            .ToArray();
+        if (values.Length > 0)
+        {
+            parts.Add($"<div><strong>{Escape(label)}</strong>{string.Join("<br>", values)}</div>");
+        }
+    }
+
+    private static void AddResolvedTarget(List<string> parts, JsonElement resolvedTarget)
+    {
+        var reference = GetString(resolvedTarget, "reference");
+        var entryId = GetString(resolvedTarget, "entryId");
+        if (!string.IsNullOrWhiteSpace(reference) || !string.IsNullOrWhiteSpace(entryId))
+        {
+            parts.Add($"<div><strong>Resolved target</strong>{Escape(reference)} / {Escape(entryId)}</div>");
+        }
+    }
+
+    private static void AddReasoningTrace(List<string> parts, JsonElement root)
+    {
+        if (!root.TryGetProperty("reasoningTrace", out var trace) || trace.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        var lines = trace.EnumerateArray()
+            .Take(4)
+            .Select(item =>
+            {
+                var iteration = item.TryGetProperty("iteration", out var iterationElement) && iterationElement.TryGetInt32(out var value)
+                    ? value.ToString()
+                    : "?";
+                var goal = GetString(item, "goal") ?? "step";
+                var status = GetString(item, "status") ?? "unknown";
+                return $"{Escape(iteration)}. {Escape(goal)}: {Escape(status)}";
+            })
+            .ToArray();
+
+        if (lines.Length > 0)
+        {
+            parts.Add($"<div><strong>Trace</strong>{string.Join("<br>", lines)}</div>");
+        }
+    }
+
+    private static string? GetString(JsonElement root, string propertyName)
+    {
+        return root.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private static string Escape(string? value)
+    {
+        return System.Net.WebUtility.HtmlEncode(value ?? string.Empty);
+    }
+
     private static string FormatBytes(long bytes)
     {
         return bytes < 1024
@@ -878,9 +1791,62 @@
         return occurredAt.ToLocalTime().ToString("MMM d, h:mm tt");
     }
 
+    private static string FormatMs(long? ms)
+    {
+        return ms is null ? "-" : $"{ms} ms";
+    }
+
+    private static string FormatTokens(ReasoningTraceEventResponse trace)
+    {
+        if (trace.InputTokens is null && trace.OutputTokens is null && trace.TotalTokens is null)
+        {
+            return "-";
+        }
+
+        return $"in {trace.InputTokens?.ToString() ?? "-"} / out {trace.OutputTokens?.ToString() ?? "-"} / total {trace.TotalTokens?.ToString() ?? "-"}";
+    }
+
+    private async Task<string?> PromptAsync(string message, string? defaultValue)
+    {
+        try
+        {
+            return await JSRuntime.InvokeAsync<string?>("prompt", message, defaultValue ?? string.Empty);
+        }
+        catch (JSException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryParseDecimal(string? value, out decimal result)
+    {
+        return decimal.TryParse(value?.Replace(',', '.'), out result);
+    }
+
+    private static string? FormatPromptValue(decimal? value)
+    {
+        return value?.ToString("0.##");
+    }
+
+    private static QuickStatusItem BuildQuickStatus(string label, bool isComplete)
+    {
+        return new QuickStatusItem(label, isComplete, isComplete ? "OK" : "Missing");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (PollingCts is null)
+        {
+            return;
+        }
+
+        await PollingCts.CancelAsync();
+        PollingCts.Dispose();
+    }
+
     private sealed record ChatMessageView(string Role, string Text);
 
-    private sealed record ChatMessageRequest(Guid UserId, string Message);
+    private sealed record ChatMessageRequest(Guid UserId, string Message, string? Origin = null);
 
     private sealed record ConfirmProposalRequest(Guid UserId);
 
@@ -890,14 +1856,28 @@
         string Content,
         DateTimeOffset CreatedAtUtc);
 
-    private sealed record ChatMessageResponse(string AssistantMessage, ProposalResponse? Proposal);
+    private sealed record ChatMessageResponse(
+        string AssistantMessage,
+        ProposalResponse? Proposal,
+        AiDiagnosticsResponse? Diagnostics = null);
+
+    private sealed record AiDiagnosticsResponse(
+        bool AiAvailable,
+        bool AiRequestSent,
+        bool AiResponseReceived,
+        bool FallbackUsed,
+        string? FailureReason);
 
     private sealed record ProposalResponse(
         Guid ProposalId,
         string ToolName,
         string PayloadJson,
+        string? CanonicalProposalJson,
         decimal? Confidence,
-        string Status);
+        string PlannerSource,
+        string Status,
+        DateTimeOffset CreatedAt,
+        Guid? RawInputId);
 
     private sealed record RawInputAttachmentResponse(
         Guid AttachmentId,
@@ -916,6 +1896,19 @@
         string RawMessage,
         Guid CorrelationId,
         IReadOnlyList<RawInputAttachmentResponse> Attachments);
+
+    private sealed record ImageEvidenceCard(
+        Guid RawInputId,
+        Guid UserId,
+        string SourceType,
+        string RawMessage,
+        Guid CorrelationId,
+        IReadOnlyList<RawInputAttachmentResponse> Attachments,
+        IReadOnlyList<ImagePreview> Previews);
+
+    private sealed record ImagePreview(
+        string FileName,
+        string DataUrl);
 
     private sealed record ManualRunProposalRequest(
         Guid UserId,
@@ -936,5 +1929,98 @@
         DateTimeOffset OccurredAt,
         string Title,
         string Subtitle,
-        string Source);
+        string Source,
+        string Origin,
+        decimal? WeightKg = null,
+        decimal? DistanceMi = null,
+        int? CaloriesKcal = null,
+        string? Details = null,
+        decimal? Amount = null,
+        string? Unit = null);
+
+    private sealed record UpdateEntryRequest(
+        decimal? WeightKg,
+        decimal? DistanceMi,
+        int? CaloriesKcal,
+        string? Details,
+        decimal? Amount,
+        string? Unit,
+        string? Notes = null,
+        int? AvgHr = null,
+        int? MaxHr = null,
+        int? Rpe = null);
+
+    private sealed record FrictionLogResponse(
+        Guid Id,
+        string Type,
+        string Title,
+        string Description,
+        string? Area,
+        string Severity,
+        string Status,
+        DateTimeOffset CreatedAtUtc);
+
+    private sealed record ReasoningSessionSummaryResponse(
+        Guid Id,
+        Guid UserId,
+        Guid? RawInputId,
+        Guid? CommandProposalId,
+        DateTimeOffset StartedAtUtc,
+        DateTimeOffset? CompletedAtUtc,
+        string Status,
+        string EvidenceSummary,
+        long? TotalDurationMs,
+        long? AiLatencyMs,
+        long? ContextResolutionLatencyMs,
+        int ClarificationCount,
+        string? ProposalDecision,
+        int AiFailureCount,
+        int ValidationFailureCount);
+
+    private sealed record ReasoningSessionResponse(
+        Guid Id,
+        Guid UserId,
+        Guid? RawInputId,
+        Guid? CommandProposalId,
+        DateTimeOffset StartedAtUtc,
+        DateTimeOffset? CompletedAtUtc,
+        string Status,
+        string EvidenceSummary,
+        long? TotalDurationMs,
+        long? AiLatencyMs,
+        long? ContextResolutionLatencyMs,
+        int ClarificationCount,
+        string? ProposalDecision,
+        int AiFailureCount,
+        int ValidationFailureCount,
+        string? DiagnosticsJson,
+        IReadOnlyList<ReasoningTraceEventResponse> Events);
+
+    private sealed record ReasoningTraceEventResponse(
+        Guid Id,
+        int Sequence,
+        DateTimeOffset TimestampUtc,
+        string Stage,
+        string Capability,
+        long? DurationMs,
+        string InputSummary,
+        string OutputSummary,
+        string Status,
+        string? DiagnosticsJson,
+        string? AiModel,
+        int? InputTokens,
+        int? OutputTokens,
+        int? TotalTokens,
+        long? LatencyMs,
+        decimal? Confidence,
+        string? Error);
+
+    private sealed record RecentEntryGroup(
+        string Label,
+        IReadOnlyList<RecentEntryResponse> Entries);
+
+    private sealed record QuickStatusItem(
+        string Label,
+        bool IsComplete,
+        string Marker);
 }

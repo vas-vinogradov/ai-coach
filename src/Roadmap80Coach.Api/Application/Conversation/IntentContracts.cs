@@ -38,14 +38,24 @@ public sealed record PlannedCommand(
     string ToolName,
     string PayloadJson,
     decimal Confidence,
-    string? Explanation);
+    string? Explanation,
+    string Source = "ai_assisted",
+    string? CanonicalProposalJson = null);
+
+public sealed record AiPlanningDiagnostics(
+    bool AiAvailable,
+    bool AiRequestSent,
+    bool AiResponseReceived,
+    bool FallbackUsed,
+    string? FailureReason);
 
 public sealed record ConversationPlan(
     ConversationResponseType ResponseType,
     IReadOnlyList<PlannedCommand> PlannedCommands,
     IReadOnlyList<string> ClarificationQuestions,
     decimal Confidence,
-    string? Explanation);
+    string? Explanation,
+    AiPlanningDiagnostics? Diagnostics = null);
 
 public interface ICommandExtractor
 {
@@ -61,4 +71,9 @@ public interface IIntentRouter
 public interface IConversationPlanner
 {
     ConversationPlan Plan(string message, DateTimeOffset nowUtc);
+}
+
+public interface IAiConversationPlanner
+{
+    Task<ConversationPlan> PlanAsync(string message, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 }
